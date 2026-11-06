@@ -10,6 +10,14 @@ credits were spent.**
 | `aiml-models-response.json` | `GET /models` | 902 entries, **760 unique ids** |
 | `aiml-model-schemas.json` | `GET /docs-json?model=…&endpoint=…`, one call per model | 172 OpenAPI 3.0 documents, keyed by the canonical served id (167 as of 2026-07-27; five more — the intake ids for Nano Banana 2, Nano Banana 2 Lite, Seedream 5.0 Pro and FLUX.2 Max — were captured 2026-08-11) |
 
+Later intakes are captured in dated files that sit beside these rather than rewriting them:
+`2026-09-{image,video}-intake-{models,schemas}.json` (September 2026) and
+`2026-11-{image,video}-intake-{models,schemas}.json` (captured 2026-11-05 **without an API key**:
+GPT Image 2.6 Flare/Sunburst, Nano Banana 2.1, Kling 4.0 text/image-to-video). The intake files are
+`indent=2` with the API's own key order; `*-models.json` holds the verbatim `/models` entries and
+`*-schemas.json` the verbatim `docs-json` documents. `tools/aiml_catalog_check.py` compares the live
+schemas with all of these, newest capture first.
+
 Both are normalised — `indent=1`, `sort_keys=True`, `data` sorted by `id` — so a **re-capture produces a
 reviewable diff** rather than a reordering. Re-capture by calling the same two endpoints with your own key and normalising the output the same way.
 

@@ -161,7 +161,9 @@ final class AIMLTypeAgreementTests: XCTestCase {
             disagreements.sorted(), [],
             "spec § 3.6 invariant 8: the registry and the live endpoint disagree about these models")
         XCTAssertEqual(served, Self.registeredSpellingsServed)
-        XCTAssertEqual(unserved.sorted(), (Self.registeredSpellingsNotServed + ["alibaba/wan-3-0-video", "minimax/h3-max", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst", "openai/gpt-image-2.5-flare", "openai/gpt-image-2.5-sunburst"]).sorted(),
+        XCTAssertEqual(unserved.sorted(), (Self.registeredSpellingsNotServed + ["alibaba/wan-3-0-video", "minimax/h3-max", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst", "openai/gpt-image-2.5-flare", "openai/gpt-image-2.5-sunburst",
+                       // November 2026 intake: newer than this fixture; checked against 2026-11-*-intake fixtures.
+                       "gpt-image-2.6-flare", "gpt-image-2.6-sunburst", "openai/gpt-image-2.6-flare", "openai/gpt-image-2.6-sunburst", "google/gemini-nano-banana-2.1", "gemini-nano-banana-2.1", "google/nano-banana-2.1", "kling-video/v4/text-to-video", "kling-video/v4/image-to-video", "klingai/video-v4-text-to-video", "klingai/video-v4-image-to-video"]).sorted(),
                        "this is Task 22's delete list; it changed")
     }
 }

@@ -6,6 +6,8 @@ public enum ReleaseModelPolicy {
     public static let imageIDs: Set<String> = [
         "openai/gpt-image-2",
         "openai/gpt-image-2.5-flare", "openai/gpt-image-2.5-sunburst",
+        "openai/gpt-image-2.6-flare", "openai/gpt-image-2.6-sunburst",
+        "google/gemini-nano-banana-2.1",
         "google/gemini-3.1-flash-image-preview",
         "google/gemini-3-pro-image-preview",
         "google/gemini-3-pro-image-preview-edit",
@@ -20,6 +22,8 @@ public enum ReleaseModelPolicy {
         "google/veo-3.1-t2v-fast", "google/veo-3.1-i2v-fast",
         "kling-video/v3/standard/text-to-video",
         "kling-video/v3/standard/image-to-video",
+        "kling-video/v4/text-to-video",
+        "kling-video/v4/image-to-video",
     ]
     public static let unavailableMessage = "This model or operation is not supported in this release. Choose a model from the supported picker. Your existing history is still available."
 

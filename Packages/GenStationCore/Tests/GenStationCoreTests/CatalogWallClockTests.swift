@@ -20,7 +20,7 @@ final class CatalogWallClockTests: XCTestCase {
         // ("kling", 180...480)
         "Kling 1.0": 180...480, "Kling 1.6": 180...480, "Kling 2.0": 180...480,
         "Kling 2.1": 180...480, "Kling 2.5": 180...480, "Kling 2.6": 180...480,
-        "Kling 3.0": 180...480, "Kling O1": 180...480,
+        "Kling 3.0": 180...480, "Kling 4.0": 180...480, "Kling O1": 180...480,
         // ("wan", 120...360)
         "Wan 2.1": 120...360, "Wan 2.2": 120...360, "Wan 2.5": 120...360,
         "Wan 2.6": 120...360, "Wan 2.7": 120...360,
@@ -45,8 +45,8 @@ final class CatalogWallClockTests: XCTestCase {
 
     func testEveryVideoRowCarriesItsFamilysWallClock() {
         let videoRows = Catalog.all.filter { $0.task == .video }
-        XCTAssertEqual(videoRows.count, 77,
-                       "expected 74 canonical video rows after the collapse, got \(videoRows.count)")
+        XCTAssertEqual(videoRows.count, 79,
+                       "expected 79 canonical video rows (incl. the November 2026 Kling 4.0 pair), got \(videoRows.count)")
         XCTAssertEqual(Set(videoRows.map(\.family)), Set(Self.expectedByFamily.keys),
                        "the video families and the expectation table have drifted apart")
 

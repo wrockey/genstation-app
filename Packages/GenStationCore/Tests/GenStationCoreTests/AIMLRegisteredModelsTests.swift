@@ -29,27 +29,30 @@ final class AIMLRegisteredModelsTests: XCTestCase {
 
     func testEveryRegisteredSpellingHasExactlyOneRow() {
         let rows = AIMLRegisteredModels.all
-        XCTAssertEqual(rows.count, 131,
+        XCTAssertEqual(rows.count, 136,
                        "expected one row per model; 121 reg() groups, one of which splits on "
                        + "hasSuffix(\"gpt-image-2\"), plus the 2 rows Task 5 intake added "
                        + "(google/gemini-3.1-flash-image-preview, google/gemini-3-1-flash-lite-image), "
                        + "plus the 2 rows Task 6 intake added "
-                       + "(bytedance/seedream-5-0-pro, blackforestlabs/flux-2-max)")
+                       + "(bytedance/seedream-5-0-pro, blackforestlabs/flux-2-max), "
+                       + "plus the 5 rows the November 2026 intake added (GPT Image 2.6 Flare/Sunburst, "
+                       + "Nano Banana 2.1, Kling 4.0 text/image-to-video)")
 
         let ids = rows.map(\.id)
-        XCTAssertEqual(Set(ids).count, 131, "duplicate canonical ids in the generated rows")
+        XCTAssertEqual(Set(ids).count, 136, "duplicate canonical ids in the generated rows")
         XCTAssertEqual(ids.filter { $0 != $0.lowercased() }, [], "every id must be lowercased")
 
         // Task 11's collapse, then Task 22's deletion, then Task 5's Nano Banana 2 intake (2026-08-11,
         // +3 spellings: 2 canonical ids and 1 alias), then Task 6's Seedream 5.0 Pro + FLUX.2 Max
         // intake (+3 spellings: 2 canonical ids and 1 alias). The spellings are the union, and it
-        // must be exactly the current 214.
+        // must be exactly the current 214 — then the November 2026 intake (+11 spellings: 5
+        // canonical ids and 6 aliases) makes it 225.
         let spellings = rows.flatMap { [$0.id] + $0.aliases }
-        XCTAssertEqual(spellings.count, 214, "the 214 registered spellings must all be accounted for")
-        XCTAssertEqual(Set(spellings).count, 214, "a spelling appears on two rows")
+        XCTAssertEqual(spellings.count, 225, "the 225 registered spellings must all be accounted for")
+        XCTAssertEqual(Set(spellings).count, 225, "a spelling appears on two rows")
         XCTAssertEqual(Set(ids).intersection(rows.flatMap(\.aliases)), [],
                        "the canonical set and the alias set must be disjoint")
-        XCTAssertEqual(rows.filter { !$0.aliases.isEmpty }.count, 53)
+        XCTAssertEqual(rows.filter { !$0.aliases.isEmpty }.count, 58)
         XCTAssertEqual(rows.filter { $0.aliases != $0.aliases.sorted() }, [])
 
         XCTAssertEqual(rows.filter { !$0.isRegistered }, [])
@@ -64,9 +67,9 @@ final class AIMLRegisteredModelsTests: XCTestCase {
         // The video/image split the registry declares, so a group parsed with the wrong
         // isVideo shows up here rather than at a call site. Per model now, not per spelling —
         // the split over the 201 spellings is TableCoverageTests' concern.
-        XCTAssertEqual(rows.filter(\.isVideo).count, 77)
-        XCTAssertEqual(rows.filter { !$0.isVideo }.count, 54)
-        XCTAssertEqual(rows.filter { $0.task == .video }.count, 77)
+        XCTAssertEqual(rows.filter(\.isVideo).count, 79)
+        XCTAssertEqual(rows.filter { !$0.isVideo }.count, 57)
+        XCTAssertEqual(rows.filter { $0.task == .video }.count, 79)
     }
 
     /// `rows.map(\.id) == rows.map(\.id).sorted()` used to stand in for "the generator emits

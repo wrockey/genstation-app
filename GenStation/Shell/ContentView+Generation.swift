@@ -2616,7 +2616,9 @@ extension ContentView {
             generationConfig: generationConfig
         )
 
-        let modelName = "gemini-2.0-flash"
+        // gemini-2.0-flash was shut down on 2026-06-01. 3.5 Flash-Lite is the stable, low-cost
+        // text model that accepts images (checked 2026-11-05).
+        let modelName = "gemini-3.5-flash-lite"
         let url = GeminiClient.generateContentURL(model: modelName, apiKey: apiKey)
 
         var request = URLRequest(url: url, timeoutInterval: 60)

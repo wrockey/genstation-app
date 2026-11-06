@@ -73,13 +73,17 @@ extension Catalog {
             generationEndpoint: GrokClient.imageGenerationsURL.absoluteString,
             pollingEndpoint: nil
         ),
+        // xAI retired this slug on 2026-11-02 (docs.x.ai/developers/migration/imagine-image-quality-nov-2):
+        // requests to it are now served by grok-imagine-image-2.0 at quality "low" and billed at that
+        // rate. The row stays so history can still resolve and re-run it, but it is `.superseded` and
+        // the Grok picker only offers `.current` rows; a saved selection heals to 2.0 at launch.
         CatalogModel(
             id: "grok-imagine-image-quality",
             aliases: [],
             provider: .grok,
             displayName: "Grok Imagine Image — Quality (2K)",
             family: "Grok Imagine",
-            lifecycle: .current,
+            lifecycle: .superseded,
             typicalWallClock: nil,
             isRegistered: true,
             task: .image,

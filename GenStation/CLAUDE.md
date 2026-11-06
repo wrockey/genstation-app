@@ -97,6 +97,12 @@ The catalog is data in the package:
 
 To add an AIMLAPI model: add its catalog row and descriptors, verify its current request schema, then explicitly admit the supported operation in `ReleaseModelPolicy`. The picker and MCP discovery filter through that policy. Capability flags and wire parameters remain separate.
 
+`python3 -I tools/aiml_catalog_check.py --since YYYY-MM-DD` lists new AI/ML API image/video models and
+reports schema drift for every admitted model (read-only, no key). Capture a new model's `/models`
+entry and schema as a dated `Fixtures/YYYY-MM-*-intake-*.json` file and extend `ReleaseRepairTests` /
+`VideoReleaseTests` to read it (see the 2026-11 intake). Without a Mac, run the package tests with
+`tools/linux-swift-test.sh <path-to-swift>`; its header lists the expected Linux-only differences.
+
 The persisted `showAllAIMLModels` setting remains for decoding compatibility, but no longer expands the picker. The September 2026 repair deliberately locks out unsupported models instead of offering an experimental catch-all.
 
 ### Model Parameters (descriptor tables)

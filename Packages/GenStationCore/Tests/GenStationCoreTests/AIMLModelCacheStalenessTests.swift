@@ -11,14 +11,19 @@ final class AIMLModelCacheStalenessTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_000_000)
     private let expiryHours: Double = 24
 
+    private let currentApp = "2.1.1 (20)"
+
     private func isStale(servedModelsEmpty: Bool = false,
                           idsEmpty: Bool = false,
-                          cachedAt: Date?) -> Bool {
+                          cachedAt: Date?,
+                          cachedByApp: String? = "2.1.1 (20)") -> Bool {
         AIMLModelCacheStaleness.isStale(servedModelsEmpty: servedModelsEmpty,
                                          idsEmpty: idsEmpty,
                                          cachedAt: cachedAt,
                                          now: now,
-                                         expiryHours: expiryHours)
+                                         expiryHours: expiryHours,
+                                         cachedByApp: cachedByApp,
+                                         currentApp: currentApp)
     }
 
     // MARK: No timestamp
@@ -77,5 +82,24 @@ final class AIMLModelCacheStalenessTests: XCTestCase {
         // Belt-and-suspenders on the ordering the property's guard implies: the upgrade check must
         // run (and return true) before the timestamp is even consulted.
         XCTAssertTrue(isStale(servedModelsEmpty: true, idsEmpty: false, cachedAt: now))
+    }
+
+    // MARK: App updates
+
+    func testACacheWrittenByAnEarlierBuildIsStaleEvenWhenFresh() {
+        // An update can add catalog rows (GPT Image 2.6 in 2.1.1). The picker hides AI/ML rows the
+        // cached /models list lacks, so a list fetched by the previous build must not be reused.
+        XCTAssertTrue(isStale(cachedAt: now, cachedByApp: "2.1 (19)"))
+    }
+
+    func testACacheWithNoRecordedBuildIsStaleEvenWhenFresh() {
+        // Builds before this rule never recorded which build wrote the cache.
+        XCTAssertTrue(isStale(cachedAt: now, cachedByApp: nil))
+    }
+
+    func testACacheWrittenByThisBuildFollowsTheTimestampRule() {
+        XCTAssertFalse(isStale(cachedAt: now, cachedByApp: currentApp))
+        XCTAssertTrue(isStale(cachedAt: now.addingTimeInterval(-(expiryHours * 3600 + 1)),
+                              cachedByApp: currentApp))
     }
 }

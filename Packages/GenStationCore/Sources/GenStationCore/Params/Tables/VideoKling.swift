@@ -333,4 +333,56 @@ extension ParamCatalog {
         )
     ].map { $0.wireKey == "shot_type" ? $0.historyOnly : $0 }
 
+
+    // Kling 4.0 — written from the published schemas (captured 2026-11-05 in
+    // Tests/GenStationCoreTests/Fixtures/2026-11-video-intake-schemas.json), not copied from 3.0:
+    // 4.0 drops negative_prompt, cfg_scale, shot_type and generate_audio, adds resolution
+    // (720p/1080p), and takes 3-30 s. Image-to-video has no aspect_ratio (the frames decide it), so
+    // ParamCatalog registers this table with that row filtered out for the i2v id.
+    // multi_prompt (per-shot objects) is deliberately not modeled; the release policy rejects it.
+    // 4 registered ids: kling-video/v4/text-to-video, kling-video/v4/image-to-video,
+    // klingai/video-v4-text-to-video, klingai/video-v4-image-to-video
+    static let klingV4: [ParamDescriptor] = [
+        ParamDescriptor.info(
+            label: "Kling 4.0 · Text or First/Last Frames",
+            text: "Text-to-video, or image-to-video from a first frame with an optional last frame (second image slot). Frames must be at least 300 px per side with an aspect ratio between 0.4 and 2.5; the output follows their aspect ratio. Prompts are limited to 2,500 characters. This model has no audio or negative-prompt controls."
+        ),
+        ParamDescriptor(
+            wireKey: "resolution",
+            field: .resolution,
+            label: "Resolution",
+            help: "Short side in pixels. 1080p costs more; try a prompt at 720p first.",
+            control: .picker(options: [.string("720p"), .string("1080p")], style: .menu),
+            defaultValue: .string("720p"),
+            visibleWhen: nil,
+            alwaysEmit: true,
+            parseFallback: .value(.string("720p")),
+            allowedValues: [.string("720p"), .string("1080p")]
+        ),
+        ParamDescriptor(
+            wireKey: "duration",
+            field: .duration,
+            label: "Duration (seconds)",
+            help: "Longer videos cost more. Start with a short clip when testing a prompt.",
+            control: .picker(options: (3...30).map(ParamValue.int), style: .menu),
+            defaultValue: .int(5),
+            visibleWhen: nil,
+            alwaysEmit: true,
+            parseFallback: .value(.int(5)),
+            allowedValues: (3...30).map(ParamValue.int)
+        ),
+        ParamDescriptor(
+            wireKey: "aspect_ratio",
+            field: .aspectRatio,
+            label: "Aspect Ratio",
+            help: nil,
+            control: .picker(options: [.string("16:9"), .string("9:16"), .string("1:1"), .string("21:9")], style: .menu),
+            defaultValue: .string("16:9"),
+            visibleWhen: nil,
+            alwaysEmit: true,
+            parseFallback: .value(.string("16:9")),
+            allowedValues: [.string("16:9"), .string("9:16"), .string("1:1"), .string("21:9")]
+        ),
+    ]
+
 }

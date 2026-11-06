@@ -3,10 +3,21 @@ import XCTest
 
 final class ReleaseRepairTests: XCTestCase {
     func testSeptemberIntakeMatchesPublishedSchemasAndNames() throws {
+        try checkImageIntake(prefix: "2026-09", expectedEntries: 4)
+    }
+
+    /// GPT Image 2.6 Flare/Sunburst (generation + editing schemas) and Nano Banana 2.1.
+    func testNovemberIntakeMatchesPublishedSchemasAndNames() throws {
+        try checkImageIntake(prefix: "2026-11", expectedEntries: 5)
+    }
+
+    /// Every probe of each intake model's table must emit only documented keys and enum values, and
+    /// each `/models` entry's vendor name must equal the row's displayName.
+    private func checkImageIntake(prefix: String, expectedEntries: Int) throws {
         let base = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures")
-        let data = try Data(contentsOf: base.appendingPathComponent("2026-09-image-intake-schemas.json"))
+        let data = try Data(contentsOf: base.appendingPathComponent("\(prefix)-image-intake-schemas.json"))
         let schemas = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: [String: Any]])
-        XCTAssertEqual(schemas.count, 4)
+        XCTAssertEqual(schemas.count, expectedEntries)
         for document in schemas.values {
             let paths = try XCTUnwrap(document["paths"] as? [String: [String: Any]])
             let operation = try XCTUnwrap(paths.values.first?["post"] as? [String: Any])
@@ -27,9 +38,9 @@ final class ReleaseRepairTests: XCTestCase {
                 }
             }
         }
-        let modelsData = try Data(contentsOf: base.appendingPathComponent("2026-09-image-intake-models.json"))
+        let modelsData = try Data(contentsOf: base.appendingPathComponent("\(prefix)-image-intake-models.json"))
         let models = try XCTUnwrap(JSONSerialization.jsonObject(with: modelsData) as? [[String: Any]])
-        XCTAssertEqual(models.count, 4)
+        XCTAssertEqual(models.count, expectedEntries)
         for entry in models {
             let id = try XCTUnwrap(entry["id"] as? String)
             XCTAssertEqual(Catalog.model(for: id)?.displayName, (entry["info"] as? [String: Any])?["name"] as? String)

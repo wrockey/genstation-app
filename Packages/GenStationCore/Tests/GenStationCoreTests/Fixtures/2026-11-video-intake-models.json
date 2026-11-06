@@ -1,0 +1,36 @@
+[
+  {
+    "id": "kling-video/v4/image-to-video",
+    "info": {
+      "releasedAt": "2026-10-15",
+      "name": "Kling 4.0 Image to Video",
+      "developer": "Kling AI",
+      "description": "Kling 4.0 image-to-video animates a first frame, optionally toward a last frame, into 3-30 second videos at 720p or 1080p.",
+      "docsUrl": "https://docs.aimlapi.com/api-references/video-models/kling-ai/v4-image-to-video",
+      "docsJson": "https://api.aimlapi.com/docs-json?model=kling-video%2Fv4%2Fimage-to-video&endpoint=internal%2Fvideo-generations%2Fsubmit"
+    },
+    "type": "internal/video-generations/submit",
+    "aliases": [],
+    "tags": [
+      "playground:video",
+      "tier:tier_2"
+    ]
+  },
+  {
+    "id": "kling-video/v4/text-to-video",
+    "info": {
+      "releasedAt": "2026-10-15",
+      "name": "Kling 4.0 Text to Video",
+      "developer": "Kling AI",
+      "description": "Kling 4.0 text-to-video generates 3-30 second videos at 720p or 1080p from a prompt or a multi-shot storyboard, with stable motion and complex camera moves.",
+      "docsUrl": "https://docs.aimlapi.com/api-references/video-models/kling-ai/v4-text-to-video",
+      "docsJson": "https://api.aimlapi.com/docs-json?model=kling-video%2Fv4%2Ftext-to-video&endpoint=internal%2Fvideo-generations%2Fsubmit"
+    },
+    "type": "internal/video-generations/submit",
+    "aliases": [],
+    "tags": [
+      "playground:video",
+      "tier:tier_2"
+    ]
+  }
+]

@@ -164,7 +164,7 @@ final class CatalogPresentationTests: XCTestCase {
                 drifted.append("\(model.id): row '\(model.displayName)' vs API '\(meta.name)'")
             }
         }
-        XCTAssertEqual(unmatched.sorted(), ["alibaba/wan-3-0-video", "minimax/h3-max", "openai/gpt-image-2.5-flare", "openai/gpt-image-2.5-sunburst"], "September intake is checked separately against its current schema and model fixtures")
+        XCTAssertEqual(unmatched.sorted(), ["alibaba/wan-3-0-video", "google/gemini-nano-banana-2.1", "kling-video/v4/image-to-video", "kling-video/v4/text-to-video", "minimax/h3-max", "openai/gpt-image-2.5-flare", "openai/gpt-image-2.5-sunburst", "openai/gpt-image-2.6-flare", "openai/gpt-image-2.6-sunburst"], "September and November 2026 intakes are checked separately against their current schema and model fixtures")
         XCTAssertEqual(drifted.sorted(), [], "displayName drifted from the vendor's info.name")
         XCTAssertEqual(Catalog.displayNameOverrides.count, 12)
         let unusedOverrides = Set(Catalog.displayNameOverrides.keys)

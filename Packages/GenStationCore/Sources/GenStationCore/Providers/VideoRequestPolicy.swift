@@ -21,7 +21,10 @@ public enum VideoRequestPolicy {
            ["1080p", "4k"].contains(resolution), params.duration != 8 {
             return "Veo 3.1 requires 8 seconds for 1080p or 4K. Choose 8 seconds or use 720p."
         }
-        if model.id.contains("kling"), imageCount > 1, params.generateAudio != false {
+        // Kling 3.0 cannot pair audio with a last frame. Kling 4.0 has no audio control at all, so
+        // the rule applies only to tables that expose generate_audio.
+        if model.id.contains("kling"), imageCount > 1, descriptors.contains(where: { $0.wireKey == "generate_audio" }),
+           params.generateAudio != false {
             return "Kling cannot generate audio with a last frame. Turn off Generate Audio or remove the last frame."
         }
         return nil
@@ -37,6 +40,7 @@ public enum VideoRequestPolicy {
         guard let prompt = body["prompt"] as? String, !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return "Enter a video prompt." }
         if model.id == "alibaba/wan-3-0-video" && prompt.count > 20_000 { return "Wan 3.0 prompts must be at most 20,000 characters." }
         if model.id == "minimax/h3-max" && prompt.count > 50_000 { return "H3 Max prompts must be at most 50,000 characters." }
+        if model.id.hasPrefix("kling-video/v4/") && prompt.count > 2_500 { return "Kling 4.0 prompts must be at most 2,500 characters." }
         guard let rawModel = body["model"] as? String, Catalog.canonicalID(for: rawModel) == model.id else {
             return "The video request must name the selected model. Reset the custom request."
         }

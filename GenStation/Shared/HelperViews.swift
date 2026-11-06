@@ -1888,7 +1888,8 @@ struct OnboardingView: View {
     }
 
     private func generateWithGemini(prompt: String) async throws -> PlatformImage {
-        let modelName = "gemini-2.0-flash-exp-image-generation"
+        // The Gemini 2.0 image preview models were shut down; Nano Banana 2 is the stable image model.
+        let modelName = "gemini-3.1-flash-image"
         let url = GeminiClient.generateContentURL(model: modelName, apiKey: appState.settings.apiKey)
 
         var request = URLRequest(url: url)
@@ -1926,7 +1927,9 @@ struct OnboardingView: View {
     }
 
     private func generateWithAIMLAPI(prompt: String) async throws -> PlatformImage {
-        // Use v1 endpoint with DALL-E 3 for reliable sync response
+        // v1 endpoint for a synchronous response. dall-e-3 is no longer served (checked 2026-11-05);
+        // GPT Image 2 takes the same request shape, is supported by ReleaseModelPolicy, and "low" is
+        // its cheapest quality — enough for a first sample image.
         let url = AIMLEndpoints.imagesGenerationsURL
 
         var request = URLRequest(url: url)
@@ -1935,9 +1938,10 @@ struct OnboardingView: View {
         request.addValue("Bearer \(appState.settings.aimlapiKey)", forHTTPHeaderField: "Authorization")
 
         let body: [String: Any] = [
-            "model": "dall-e-3",
+            "model": "openai/gpt-image-2",
             "prompt": prompt,
             "size": "1024x1024",
+            "quality": "low",
             "n": 1
         ]
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
@@ -3792,7 +3796,7 @@ private struct GrokModelsTab: View { var body: some View {
                 .foregroundColor(.primary)
         }
        
-        Text("Choose between 'grok-imagine-image' (default) and 'grok-imagine-image-quality' for higher-fidelity 2K output. Both support the aspect-ratio and resolution controls in the configuration panel.")
+        Text("Choose between 'grok-imagine-image-2.0' (default, supports editing) and the lower-cost 'grok-imagine-image'. Both support the aspect-ratio and resolution controls in the configuration panel.")
             .lineSpacing(8)
     }
     .padding(24)

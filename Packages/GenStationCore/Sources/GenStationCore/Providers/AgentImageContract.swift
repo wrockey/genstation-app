@@ -33,6 +33,8 @@ public struct AgentImageContract {
                         switch row.id {
                         case "openai/gpt-image-2.5-flare": entry["description"] = "GPT Image 2.5 variant for speed-priority image generation and editing."
                         case "openai/gpt-image-2.5-sunburst": entry["description"] = "GPT Image 2.5 variant for demanding image quality in generation and editing."
+                        case "openai/gpt-image-2.6-flare": entry["description"] = "GPT Image 2.6 variant for speed-priority image generation and editing."
+                        case "openai/gpt-image-2.6-sunburst": entry["description"] = "GPT Image 2.6 variant for demanding image quality in generation and editing."
                         default: entry["description"] = "\(row.displayName) supports image generation and editing with optional reference images."
                         }
                     }

@@ -26,6 +26,17 @@
 
 enum AliasGroups {
 
+    /// Video models admitted after the legacy builders were deleted (September 2026: Wan 3.0,
+    /// Seedance 2.5, H3 Max; November 2026: Kling 4.0, every spelling). They have no legacy golden
+    /// recording by design — `GoldenPayloads` must never be generated from the current encoder —
+    /// so the golden/alias-equivalence checks exempt them and `VideoReleaseTests` instead validates
+    /// every picker choice of theirs against the published schema in `Fixtures/2026-*-video-intake-schemas.json`.
+    static let schemaVerifiedVideoIDs: Set<String> = [
+        "alibaba/wan-3-0-video", "bytedance/seedance-2-5", "minimax/h3-max",
+        "kling-video/v4/text-to-video", "kling-video/v4/image-to-video",
+        "klingai/video-v4-text-to-video", "klingai/video-v4-image-to-video",
+    ]
+
     /// Every registered id, partitioned by model. 126 groups over 207 ids (122/201 as recorded at
     /// `e6401cc`, plus Task 5's 2 appended groups, plus Task 6's 2 appended groups).
     static let groups: [[String]] = [
@@ -167,5 +178,13 @@ enum AliasGroups {
         ["openai/gpt-image-2.5-sunburst", "gpt-image-2.5-sunburst"],
         ["bytedance/seedream-5-0-pro", "bytedance/dola-seedream-5-0-pro"],
         ["blackforestlabs/flux-2-max"],
+
+        // November 2026 intake, same rationale: none of these models existed at `e6401cc`. Aliases
+        // are the vendor's own alternate spellings on `/models` (captured 2026-11-05).
+        ["openai/gpt-image-2.6-flare", "gpt-image-2.6-flare"],
+        ["openai/gpt-image-2.6-sunburst", "gpt-image-2.6-sunburst"],
+        ["google/gemini-nano-banana-2.1", "gemini-nano-banana-2.1", "google/nano-banana-2.1"],
+        ["kling-video/v4/text-to-video", "klingai/video-v4-text-to-video"],
+        ["kling-video/v4/image-to-video", "klingai/video-v4-image-to-video"],
     ]
 }

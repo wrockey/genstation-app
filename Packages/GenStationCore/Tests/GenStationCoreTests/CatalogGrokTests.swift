@@ -56,8 +56,19 @@ final class CatalogGrokTests: XCTestCase {
             XCTAssertNil(model.pollingEndpoint, id)
             XCTAssertNil(model.typicalWallClock, id)   // image model — Task 13's invariant
             XCTAssertTrue(model.isRegistered, id)
-            XCTAssertEqual(model.lifecycle, .current, id)
+            XCTAssertEqual(model.lifecycle, id == "grok-imagine-image-quality" ? .superseded : .current, id)
         }
+    }
+
+    /// xAI retired `grok-imagine-image-quality` on 2026-11-02; requests to it are now served by
+    /// `grok-imagine-image-2.0` at quality "low". It must stay resolvable (history re-run) but no
+    /// longer be offered: the Grok picker shows only `.current` rows.
+    func testRetiredQualitySlugIsResolvableButNotOffered() throws {
+        let retired = try XCTUnwrap(Catalog.model(for: "grok-imagine-image-quality"))
+        XCTAssertEqual(retired.lifecycle, .superseded)
+        let offered = Catalog.selectable(task: .image).flatMap(\.models)
+            .filter { $0.provider == .grok && $0.lifecycle == .current }.map(\.id).sorted()
+        XCTAssertEqual(offered, ["grok-imagine-image", "grok-imagine-image-2.0"])
     }
 
     /// The catalog is now cross-provider, so `selectable(task:)` returns rows from more than one

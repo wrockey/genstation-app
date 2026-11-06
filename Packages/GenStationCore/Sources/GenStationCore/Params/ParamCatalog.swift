@@ -146,6 +146,10 @@ public enum ParamCatalog {
         "kling-video/v3/pro/text-to-video":          klingV3,
         "kling-video/v3/standard/image-to-video":    klingV3.filter { $0.wireKey != "aspect_ratio" },
         "kling-video/v3/standard/text-to-video":     klingV3,
+        "kling-video/v4/image-to-video":             klingV4.filter { $0.wireKey != "aspect_ratio" },
+        "kling-video/v4/text-to-video":              klingV4,
+        "klingai/video-v4-image-to-video":           klingV4.filter { $0.wireKey != "aspect_ratio" },
+        "klingai/video-v4-text-to-video":            klingV4,
         "klingai/v2-master-image-to-video":          klingVideo,
         "klingai/v2-master-text-to-video":           klingVideo,
         "klingai/v2.1-master-image-to-video":        klingVideo,
@@ -253,6 +257,11 @@ public enum ParamCatalog {
         "gpt-image-2.5-flare": openAIGPTImage1,
         "openai/gpt-image-2.5-sunburst": openAIGPTImage1,
         "gpt-image-2.5-sunburst": openAIGPTImage1,
+        // GPT Image 2.6 reuses the 2.5 table: every value it emits is valid in the 2.6 schema.
+        "openai/gpt-image-2.6-flare": openAIGPTImage1,
+        "gpt-image-2.6-flare": openAIGPTImage1,
+        "openai/gpt-image-2.6-sunburst": openAIGPTImage1,
+        "gpt-image-2.6-sunburst": openAIGPTImage1,
 
         // MARK: Google — Imagen 3/4, Gemini 2.5 Flash Image and Gemini 3 Pro (a.k.a. Nano Banana Pro)
         "google/gemini-2.5-flash-image":          gemini25FlashImage,
@@ -261,6 +270,10 @@ public enum ParamCatalog {
         "google/gemini-3-pro-image-preview":      gemini3ProImagePreview,
         "google/gemini-3-pro-image-preview-edit": gemini3ProImagePreviewEdit,
         "google/gemini-3.1-flash-image-preview":  nanoBanana2,
+        // Nano Banana 2.1: request schema identical to Nano Banana 2 (verified 2026-11-05).
+        "google/gemini-nano-banana-2.1":          nanoBanana2,
+        "gemini-nano-banana-2.1":                 nanoBanana2,
+        "google/nano-banana-2.1":                 nanoBanana2,
         "google/imagen-3.0-generate-002":         googleImagen4Ultra,
         "google/imagen-4.0-fast-generate-001":    googleImagen4Ultra,
         "google/imagen-4.0-generate-001":         googleImagen4Ultra,

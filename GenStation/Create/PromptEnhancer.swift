@@ -7,47 +7,66 @@ import GenStationCore
 
 // MARK: - Enhancement Models
 
+// Model choices verified against the providers' documentation on 2026-11-05
+// (docs/maintenance/2026-11-05-prompt-enhancer-models.md). Every model is a fast/cheap tier with
+// reasoning switched off or kept minimal: rewriting one prompt does not need deep reasoning, and
+// reasoning tokens add latency and cost.
+//
+// Replaced: gemini-2.0-flash (shut down 2026-06-01), gemini-2.5-flash (deprecated; redirected from
+// 2026-12-01), gpt-4o-mini (superseded), claude-3-5-haiku-20241022 and grok-3-mini (no longer served).
 enum EnhancementModel: String, CaseIterable, Identifiable {
-    case geminiFlash = "gemini-2.0-flash"
-    case geminiFlash25 = "gemini-2.5-flash"
-    case gpt4oMini = "gpt-4o-mini"
-    case claudeHaiku = "claude-3-5-haiku-20241022"
-    case grokFast = "grok-3-mini"
+    case geminiFlashLite = "gemini-3.5-flash-lite"
+    case geminiFlash = "gemini-3.8-flash"
+    case gptMini = "gpt-5.4-mini"
+    case claudeHaiku = "claude-haiku-5-5"
+    case grokFast = "grok-4.3"
 
     var id: String { rawValue }
 
+    /// Resolves a persisted selection, including the model ids stored before the 2026-11 update,
+    /// so a saved choice moves to its successor instead of silently resetting.
+    init?(storedValue: String) {
+        switch storedValue {
+        case "gemini-2.0-flash": self = .geminiFlashLite
+        case "gemini-2.5-flash": self = .geminiFlash
+        case "gpt-4o-mini": self = .gptMini
+        case "claude-3-5-haiku-20241022": self = .claudeHaiku
+        case "grok-3-mini": self = .grokFast
+        default: self.init(rawValue: storedValue)
+        }
+    }
+
     var displayName: String {
         switch self {
-        case .geminiFlash: return "Gemini 2.0 Flash"
-        case .geminiFlash25: return "Gemini 2.5 Flash"
-        case .gpt4oMini: return "GPT-4o Mini"
-        case .claudeHaiku: return "Claude Haiku"
-        case .grokFast: return "Grok 3 Mini"
+        case .geminiFlashLite: return "Gemini 3.5 Flash-Lite"
+        case .geminiFlash: return "Gemini 3.8 Flash"
+        case .gptMini: return "GPT-5.4 Mini"
+        case .claudeHaiku: return "Claude Haiku 5.5"
+        case .grokFast: return "Grok 4.3"
         }
     }
 
     /// Model ID for xAI direct API (OpenAI-compatible)
-    var xaiModelId: String {
-        switch self {
-        case .grokFast: return "grok-3-mini"  // xAI direct API model name
-        default: return rawValue
-        }
-    }
+    var xaiModelId: String { rawValue }
 
-    /// Model ID for AIML API
+    /// Model ID for AIML API (its canonical ids; the bare ids above are also accepted as aliases,
+    /// except Grok, whose AI/ML spelling is different).
     var aimlModelId: String {
         switch self {
-        case .grokFast: return "x-ai/grok-3-mini"  // AIML API format
-        default: return rawValue
+        case .geminiFlashLite: return "google/gemini-3.5-flash-lite"
+        case .geminiFlash: return "google/gemini-3.8-flash"
+        case .gptMini: return "openai/gpt-5.4-mini"
+        case .claudeHaiku: return "anthropic/claude-haiku-5.5"
+        case .grokFast: return "x-ai/grok-4-3"
         }
     }
 
     /// Providers that support this model (in preference order)
     var supportedProviders: [EnhancementProvider] {
         switch self {
-        case .geminiFlash, .geminiFlash25:
+        case .geminiFlashLite, .geminiFlash:
             return [.gemini, .aimlapi]  // Prefer native Gemini, fallback to AI/ML
-        case .gpt4oMini, .claudeHaiku:
+        case .gptMini, .claudeHaiku:
             return [.aimlapi]
         case .grokFast:
             return [.xai, .aimlapi]  // Prefer native xAI, fallback to AI/ML
@@ -57,9 +76,9 @@ enum EnhancementModel: String, CaseIterable, Identifiable {
     /// Display string showing available API providers
     var providerLabel: String {
         switch self {
-        case .geminiFlash, .geminiFlash25:
+        case .geminiFlashLite, .geminiFlash:
             return "Gemini / AI·ML"
-        case .gpt4oMini, .claudeHaiku:
+        case .gptMini, .claudeHaiku:
             return "AI·ML API"
         case .grokFast:
             return "xAI / AI·ML"
@@ -68,9 +87,54 @@ enum EnhancementModel: String, CaseIterable, Identifiable {
 
     var speedIndicator: String {
         switch self {
-        case .geminiFlash, .gpt4oMini, .claudeHaiku, .grokFast: return "Fast"
-        case .geminiFlash25: return "Balanced"
+        case .geminiFlashLite, .gptMini, .claudeHaiku, .grokFast: return "Fast"
+        case .geminiFlash: return "Balanced"
         }
+    }
+
+    // MARK: Request settings
+    //
+    // Output limits leave room for reasoning tokens, which count toward the limit on Gemini and on
+    // the AI/ML-routed Grok (whose reasoning cannot be set to "none" there). Only tokens actually
+    // generated are billed. No temperature is sent: Google recommends the default for all Gemini 3.x
+    // models, Claude Haiku 5.5's schema has no temperature, and reasoning-capable GPT models only
+    // guarantee the default.
+
+    static let singlePromptMaxTokens = 2048
+    static let batchMaxTokens = 8192
+
+    /// `generationConfig` for Gemini's native `generateContent`. Gemini 3.x uses `thinkingLevel`
+    /// (never together with the legacy `thinkingBudget`, which is a 400). 3.8 Flash does not support
+    /// "minimal", so it uses "low".
+    func geminiGenerationConfig(maxOutputTokens: Int) -> [String: Any] {
+        var config: [String: Any] = ["maxOutputTokens": maxOutputTokens]
+        switch self {
+        case .geminiFlashLite: config["thinkingConfig"] = ["thinkingLevel": "minimal"]
+        case .geminiFlash: config["thinkingConfig"] = ["thinkingLevel": "low"]
+        default: break
+        }
+        return config
+    }
+
+    /// OpenAI-compatible chat body for the AI/ML API and xAI. Reasoning keys follow each model's
+    /// published request schema (AI/ML API docs-json and docs.x.ai, checked 2026-11-05).
+    func chatRequestBody(provider: EnhancementProvider, system: String, user: String, maxTokens: Int) -> [String: Any] {
+        var body: [String: Any] = [
+            "model": provider == .xai ? xaiModelId : aimlModelId,
+            "messages": [
+                ["role": "system", "content": system],
+                ["role": "user", "content": user]
+            ],
+            "max_tokens": maxTokens
+        ]
+        switch (self, provider) {
+        case (.geminiFlash, .aimlapi): body["reasoning_effort"] = "low"
+        case (.gptMini, .aimlapi): body["reasoning_effort"] = "none"
+        case (.grokFast, .xai): body["reasoning_effort"] = "none"
+        default: break  // Flash-Lite thinks minimally by default; Claude only thinks when asked;
+                        // the AI/ML Grok schema offers no "none" (its default is "low").
+        }
+        return body
     }
 
     /// Determine which provider to use based on available API keys
@@ -93,9 +157,9 @@ enum EnhancementModel: String, CaseIterable, Identifiable {
     /// Human-readable description of which keys are needed
     var requiredKeysDescription: String {
         switch self {
-        case .geminiFlash, .geminiFlash25:
+        case .geminiFlashLite, .geminiFlash:
             return "Requires Gemini API key or AI/ML API key"
-        case .gpt4oMini, .claudeHaiku:
+        case .gptMini, .claudeHaiku:
             return "Requires AI/ML API key"
         case .grokFast:
             return "Requires Grok API key or AI/ML API key"
@@ -181,10 +245,10 @@ class PromptEnhancer: ObservableObject {
     @Published var lastError: String? = nil
 
     // Last used model (persisted)
-    @AppStorage("lastEnhancementModel", store: AppStorageContext.defaults) private var lastModelRaw: String = EnhancementModel.geminiFlash.rawValue
+    @AppStorage("lastEnhancementModel", store: AppStorageContext.defaults) private var lastModelRaw: String = EnhancementModel.geminiFlashLite.rawValue
 
     var lastModel: EnhancementModel {
-        get { EnhancementModel(rawValue: lastModelRaw) ?? .geminiFlash }
+        get { EnhancementModel(storedValue: lastModelRaw) ?? .geminiFlashLite }
         set { lastModelRaw = newValue.rawValue }
     }
 
@@ -314,15 +378,7 @@ RULES:
         request.timeoutInterval = 30
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
 
-        var generationConfig: [String: Any] = [
-            "temperature": 0.9,
-            "maxOutputTokens": 4000
-        ]
-
-        let isThinkingModel = model.rawValue.contains("2.5")
-        if isThinkingModel {
-            generationConfig["thinkingConfig"] = ["thinkingBudget": 0]
-        }
+        let generationConfig = model.geminiGenerationConfig(maxOutputTokens: EnhancementModel.batchMaxTokens)
 
         let requestBody: [String: Any] = [
             "contents": [
@@ -386,15 +442,8 @@ RULES:
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
         request.addValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
 
-        let requestBody: [String: Any] = [
-            "model": model.aimlModelId,
-            "messages": [
-                ["role": "system", "content": batchSystemPrompt],
-                ["role": "user", "content": userMessage]
-            ],
-            "max_tokens": 4000,
-            "temperature": 0.9
-        ]
+        let requestBody = model.chatRequestBody(provider: .aimlapi, system: batchSystemPrompt, user: userMessage,
+                                                maxTokens: EnhancementModel.batchMaxTokens)
 
         request.httpBody = try JSONSerialization.data(withJSONObject: requestBody)
 
@@ -431,15 +480,8 @@ RULES:
         let auth = GrokClient.authorizationHeader(apiKey: apiKey)
         request.addValue(auth.value, forHTTPHeaderField: auth.name)
 
-        let requestBody: [String: Any] = [
-            "model": model.xaiModelId,
-            "messages": [
-                ["role": "system", "content": batchSystemPrompt],
-                ["role": "user", "content": userMessage]
-            ],
-            "max_tokens": 4000,
-            "temperature": 0.9
-        ]
+        let requestBody = model.chatRequestBody(provider: .xai, system: batchSystemPrompt, user: userMessage,
+                                                maxTokens: EnhancementModel.batchMaxTokens)
 
         request.httpBody = try JSONSerialization.data(withJSONObject: requestBody)
 
@@ -551,17 +593,7 @@ RULES:
         request.timeoutInterval = 30
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
 
-        var generationConfig: [String: Any] = [
-            "temperature": 0.7,
-            "maxOutputTokens": 1024
-        ]
-
-        // Gemini 2.5 models use thinking by default, which eats output tokens.
-        // Disable it for simple prompt enhancement tasks.
-        let isThinkingModel = model.rawValue.contains("2.5")
-        if isThinkingModel {
-            generationConfig["thinkingConfig"] = ["thinkingBudget": 0]
-        }
+        let generationConfig = model.geminiGenerationConfig(maxOutputTokens: EnhancementModel.singlePromptMaxTokens)
 
         let requestBody: [String: Any] = [
             "contents": [
@@ -656,15 +688,8 @@ RULES:
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
         request.addValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
 
-        let requestBody: [String: Any] = [
-            "model": model.aimlModelId,  // Use AIML-specific model ID
-            "messages": [
-                ["role": "system", "content": systemPrompt],
-                ["role": "user", "content": userMessage]
-            ],
-            "max_tokens": 500,
-            "temperature": 0.7
-        ]
+        let requestBody = model.chatRequestBody(provider: .aimlapi, system: systemPrompt, user: userMessage,
+                                                maxTokens: EnhancementModel.singlePromptMaxTokens)
 
         request.httpBody = try JSONSerialization.data(withJSONObject: requestBody)
 
@@ -701,15 +726,8 @@ RULES:
         let auth = GrokClient.authorizationHeader(apiKey: apiKey)
         request.addValue(auth.value, forHTTPHeaderField: auth.name)
 
-        let requestBody: [String: Any] = [
-            "model": model.xaiModelId,  // Use xAI-specific model ID
-            "messages": [
-                ["role": "system", "content": systemPrompt],
-                ["role": "user", "content": userMessage]
-            ],
-            "max_tokens": 500,
-            "temperature": 0.7
-        ]
+        let requestBody = model.chatRequestBody(provider: .xai, system: systemPrompt, user: userMessage,
+                                                maxTokens: EnhancementModel.singlePromptMaxTokens)
 
         request.httpBody = try JSONSerialization.data(withJSONObject: requestBody)
 

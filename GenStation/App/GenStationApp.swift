@@ -480,7 +480,9 @@ class SettingsState: ObservableObject {
         task = restored.task
         if let gemini = restored.model(for: .gemini) { selectedGeminiModel = gemini }
         if let grok = restored.model(for: .grok) {
-            selectedGrokModel = Catalog.model(for: grok)?.provider == .grok ? grok : "grok-imagine-image-2.0"
+            // A retired (non-current) Grok slug heals to 2.0, which is what xAI serves for it anyway.
+            let row = Catalog.model(for: grok)
+            selectedGrokModel = row?.provider == .grok && row?.lifecycle == .current ? grok : "grok-imagine-image-2.0"
         }
         // The blob was written before the collapse, so the AI/ML id may be an alias spelling. An id
         // the catalog does not know is kept as-is: advanced mode persists raw API ids that have no
@@ -2424,6 +2426,8 @@ class AppState: ObservableObject {
     private static let aimlModelsMatchSetCacheKey = "cachedAIMLModelsMatchSet"
     private static let aimlModelsAliasesCacheKey = "cachedAIMLModelsAliases"
     private static let aimlModelsCacheTimestampKey = "cachedAIMLModelsTimestamp"
+    /// The "version (build)" that wrote the cache, so an app update refetches `/models` at once.
+    private static let aimlModelsCacheAppBuildKey = "cachedAIMLModelsAppBuild"
     private static let aimlServedModelsCacheKey = "cachedAIMLServedModels"
     private static let cacheExpiryHours: Double = 24
 
@@ -2467,6 +2471,7 @@ class AppState: ObservableObject {
             }
         }
         AppStorageContext.defaults.set(Date().timeIntervalSince1970, forKey: Self.aimlModelsCacheTimestampKey)
+        AppStorageContext.defaults.set(Self.currentAppBuild, forKey: Self.aimlModelsCacheAppBuildKey)
         Log.debug("AIMLAPI: Cached \(models.count) models (\(resolvedMatch.count) match entries, \(aimlModelAliases.count) alias entries)")
         // Fresh alias data may let us resolve a previously-stale selection.
         healSelectedAIMLModel()
@@ -2517,7 +2522,17 @@ class AppState: ObservableObject {
             idsEmpty: allAIMLModels.isEmpty,
             cachedAt: timestamp.map { Date(timeIntervalSince1970: $0) },
             now: Date(),
-            expiryHours: Self.cacheExpiryHours)
+            expiryHours: Self.cacheExpiryHours,
+            cachedByApp: AppStorageContext.defaults.string(forKey: Self.aimlModelsCacheAppBuildKey),
+            currentApp: Self.currentAppBuild)
+    }
+
+    /// The running app's "version (build)", e.g. "2.1.1 (20)".
+    private static var currentAppBuild: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "\(version) (\(build))"
     }
 
     /// Clear the AIMLAPI model cache (for manual refresh)

@@ -78,7 +78,9 @@ final class UndocumentedKeyBaselineTests: XCTestCase {
             if !undocumented.isEmpty { computed[modelId] = undocumented }
         }
 
-        XCTAssertEqual(unchecked.sorted(), (recorded.uncheckedIDs + ["gpt-image-2.5-flare", "gpt-image-2.5-sunburst", "openai/gpt-image-2.5-flare", "openai/gpt-image-2.5-sunburst"]).sorted(),
+        XCTAssertEqual(unchecked.sorted(), (recorded.uncheckedIDs + ["gpt-image-2.5-flare", "gpt-image-2.5-sunburst", "openai/gpt-image-2.5-flare", "openai/gpt-image-2.5-sunburst",
+                                                     // November 2026 intake; schema-checked by ReleaseRepairTests.
+                                                     "gpt-image-2.6-flare", "gpt-image-2.6-sunburst", "openai/gpt-image-2.6-flare", "openai/gpt-image-2.6-sunburst", "google/gemini-nano-banana-2.1", "gemini-nano-banana-2.1", "google/nano-banana-2.1"]).sorted(),
                        "the set of registered ids with no published schema changed. It is the "
                        + "8-id delete list; regenerate with tools/undocumented_key_baseline.py "
                        + "--write and review the diff.")

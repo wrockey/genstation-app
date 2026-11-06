@@ -108,6 +108,10 @@ enum GoldenPayloads {
         "google/gemini-3-pro-image-preview":             gemini3ProImagePreview,
         "google/gemini-3-pro-image-preview-edit":        gemini3ProImagePreviewEdit,
         "google/gemini-3.1-flash-image-preview":         nanoBanana2,
+        // November 2026 intake: Nano Banana 2.1 shares the Nano Banana 2 table and recording.
+        "google/gemini-nano-banana-2.1":                 nanoBanana2,
+        "gemini-nano-banana-2.1":                        nanoBanana2,
+        "google/nano-banana-2.1":                        nanoBanana2,
         "google/imagen-3.0-generate-002":                googleImagen4Ultra,
         "google/imagen-4.0-fast-generate-001":           googleImagen4Ultra,
         "google/imagen-4.0-generate-001":                googleImagen4Ultra,
@@ -202,6 +206,11 @@ enum GoldenPayloads {
         "gpt-image-2.5-flare":                            openAIGPTImage1,
         "openai/gpt-image-2.5-sunburst":                            openAIGPTImage1,
         "gpt-image-2.5-sunburst":                            openAIGPTImage1,
+        // November 2026 intake: shares the 2.5 table, so it shares the 2.5 recording.
+        "openai/gpt-image-2.6-flare":                    openAIGPTImage1,
+        "gpt-image-2.6-flare":                           openAIGPTImage1,
+        "openai/gpt-image-2.6-sunburst":                 openAIGPTImage1,
+        "gpt-image-2.6-sunburst":                        openAIGPTImage1,
         "openai/sora-2-i2v":                             sora2,
         "openai/sora-2-pro-i2v":                         sora2ProI2V,
         "openai/sora-2-pro-t2v":                         sora2ProI2V,

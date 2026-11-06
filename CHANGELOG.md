@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.1.1 (build 20) — catalog maintenance, unreleased (November 2026)
+
+Source-only maintenance of the archived 2.1 code; not an App Store release. Details and evidence:
+`docs/maintenance/2026-11-05-model-catalog-update.md`.
+
+- Added AI/ML API models: GPT Image 2.6 Flare and Sunburst, Nano Banana 2.1, Kling 4.0 text-to-video
+  and image-to-video (new parameter table: 720p/1080p, 3–30 s).
+- xAI retired `grok-imagine-image-quality` on November 2, 2026 (it now redirects to Grok Imagine
+  Image 2.0 at low quality). It is no longer offered in the Grok picker; saved selections switch to
+  Grok Imagine Image 2.0. History items still resolve.
+- Fixed: a Kling 4.0 request with a last frame would have been refused by the Kling 3.0 audio rule.
+- Re-checked the request schemas of every supported AI/ML API model against the live documentation;
+  no table needed correcting.
+- Prompt enhancer models updated (most had been shut down): Gemini 3.5 Flash-Lite, Gemini 3.8 Flash,
+  GPT-5.4 Mini, Claude Haiku 5.5 and Grok 4.3, with reasoning off or minimal. A saved choice moves to
+  its successor. Details: `docs/maintenance/2026-11-05-prompt-enhancer-models.md`.
+- Fixed shut-down models in Describe Image (now Gemini 3.5 Flash-Lite) and in the first-launch sample
+  image (Gemini: Nano Banana 2; AI/ML API: GPT Image 2 at low quality instead of DALL-E 3).
+- Fixed: after an app update, the AI/ML API model list saved by the previous build (kept up to 24
+  hours) hid models added in the update until it expired or Refresh was pressed. A list saved by a
+  different version or build is now refetched at launch.
+- Tools: `tools/aiml_catalog_check.py` (new-model and schema-drift report) and
+  `tools/linux-swift-test.sh` (run the package tests on Linux).
+
 ## 2.1 — final source, never released (October 2026)
 
 This is the last version of GenStation. It was prepared for the App Store but not submitted; the app

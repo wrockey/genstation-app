@@ -439,7 +439,9 @@ struct ConfigurationSection: View {
         // hardcoded array listed Quality first.
         let grokModels = Catalog.selectable(task: .image)
             .flatMap(\.models)
-            .filter { $0.provider == .grok }
+            // Only `.current` rows: `selectable` hides `.dead` but keeps `.superseded`, and xAI
+            // retired grok-imagine-image-quality on 2026-11-02 (it now redirects to 2.0 at "low").
+            .filter { $0.provider == .grok && $0.lifecycle == .current }
             .sorted { lhs, rhs in
                 if lhs.id == "grok-imagine-image-2.0" { return rhs.id != lhs.id }
                 if rhs.id == "grok-imagine-image-2.0" { return false }

@@ -139,7 +139,9 @@ final class CatalogEquivalenceTests: XCTestCase {
                        "the recorded ids no longer in the catalog must be exactly Task 22's "
                        + "delete list -- a different set means something else silently "
                        + "disappeared (or one of the 8 silently came back)")
-        XCTAssertEqual(spellings.subtracting(registered), Self.task5AddedSpellings.union(Self.task6AddedSpellings).union(["alibaba/wan-3-0-video", "bytedance/seedance-2-5", "minimax/h3-max", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst", "openai/gpt-image-2.5-flare", "openai/gpt-image-2.5-sunburst"]),
+        XCTAssertEqual(spellings.subtracting(registered), Self.task5AddedSpellings.union(Self.task6AddedSpellings).union(["alibaba/wan-3-0-video", "bytedance/seedance-2-5", "minimax/h3-max", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst", "openai/gpt-image-2.5-flare", "openai/gpt-image-2.5-sunburst",
+            // November 2026 intake (no reg() literal; added directly like the September rows).
+            "gpt-image-2.6-flare", "gpt-image-2.6-sunburst", "openai/gpt-image-2.6-flare", "openai/gpt-image-2.6-sunburst", "google/gemini-nano-banana-2.1", "gemini-nano-banana-2.1", "google/nano-banana-2.1", "kling-video/v4/text-to-video", "kling-video/v4/image-to-video", "klingai/video-v4-text-to-video", "klingai/video-v4-image-to-video"]),
                        "the catalog resolves a spelling the recorded registry never registered, and "
                        + "it is not exactly Task 5's + Task 6's added sets: "
                        + "\(spellings.subtracting(registered).sorted())")

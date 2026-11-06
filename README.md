@@ -19,7 +19,8 @@ GenStation was published on the Apple App Store from 2025 to 2026 and has since 
 repository is the final source, released under the MIT License, and **is not maintained**. Issues and
 pull requests are not monitored.
 
-Model lists and request formats were last checked against the providers in September 2026.
+Model lists and request formats were last checked against the providers on November 5, 2026
+(version 2.1.1; see [CHANGELOG.md](CHANGELOG.md)).
 Providers retire and rename models often, so expect some models to fail and the curated list to need
 updating (see [Updating the model list](#updating-the-model-list)).
 

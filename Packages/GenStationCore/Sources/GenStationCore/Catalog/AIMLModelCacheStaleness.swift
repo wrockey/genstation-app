@@ -24,14 +24,25 @@ public enum AIMLModelCacheStaleness {
     ///   - now: the caller's current time. Always inject this — a decision that calls `Date()`
     ///     internally can only ever be checked at one instant and proves nothing under test.
     ///   - expiryHours: how many hours old a cache may be before it counts as stale.
+    ///   - cachedByApp: the "version (build)" of the app that wrote the cache, or `nil` when it was
+    ///     written by a build that did not record one.
+    ///   - currentApp: the running app's "version (build)".
     public static func isStale(servedModelsEmpty: Bool,
                                 idsEmpty: Bool,
                                 cachedAt: Date?,
                                 now: Date,
-                                expiryHours: Double) -> Bool {
+                                expiryHours: Double,
+                                cachedByApp: String?,
+                                currentApp: String) -> Bool {
         // Pre-Stage-3 cache: ids exist but the per-model metadata that seeds classification, naming
         // and ordering does not. Stale regardless of the timestamp below.
         if servedModelsEmpty && !idsEmpty { return true }
+
+        // Written by another build. An update can add catalog rows, and the picker hides an AI/ML
+        // row the cached /models list lacks, so a list the previous build fetched before a model's
+        // release would keep the new row hidden until the 24-hour expiry. Stale regardless of the
+        // timestamp below.
+        if cachedByApp != currentApp { return true }
 
         guard let cachedAt else { return true }  // No timestamp = never cached.
 

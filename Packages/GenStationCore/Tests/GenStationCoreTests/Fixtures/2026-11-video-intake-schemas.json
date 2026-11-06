@@ -1,0 +1,422 @@
+{
+  "kling-video/v4/image-to-video": {
+    "openapi": "3.0.0",
+    "info": {
+      "title": "AIML API",
+      "version": "1.0.0"
+    },
+    "servers": [
+      {
+        "url": "https://api.aimlapi.com"
+      }
+    ],
+    "paths": {
+      "/v2/video/generations": {
+        "post": {
+          "operationId": "_v2_video_generations",
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "model": {
+                      "type": "string",
+                      "enum": [
+                        "kling-video/v4/image-to-video"
+                      ]
+                    },
+                    "prompt": {
+                      "type": "string",
+                      "maxLength": 2500,
+                      "description": "Text prompt for video generation. Mutually exclusive with multi_prompt."
+                    },
+                    "multi_prompt": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "prompt": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 512,
+                            "description": "Text prompt for this shot."
+                          },
+                          "duration": {
+                            "type": "integer",
+                            "description": "Shot duration in seconds.",
+                            "default": 5
+                          }
+                        },
+                        "required": [
+                          "prompt"
+                        ]
+                      },
+                      "minItems": 1,
+                      "description": "Per-shot prompts for multi-shot generation. Mutually exclusive with prompt. The video length is the sum of the shot durations (3-30 seconds in total)."
+                    },
+                    "image_url": {
+                      "type": "string",
+                      "format": "uri",
+                      "description": "First frame of the video: a URL or a Base64 data URI. Max 30MB, at least 300px per side, aspect ratio 0.4-2.5. The output aspect ratio follows the input frames."
+                    },
+                    "tail_image_url": {
+                      "type": "string",
+                      "format": "uri",
+                      "description": "Last frame of the video (optional), with the same limits as image_url."
+                    },
+                    "duration": {
+                      "type": "integer",
+                      "description": "Video duration in seconds (3-30). With multi_prompt the video length is the sum of the shot durations instead.",
+                      "default": 5
+                    },
+                    "resolution": {
+                      "type": "string",
+                      "enum": [
+                        "720p",
+                        "1080p"
+                      ],
+                      "default": "1080p",
+                      "description": "The resolution of the output video, where the number refers to the short side in pixels."
+                    }
+                  },
+                  "required": [
+                    "model",
+                    "image_url"
+                  ],
+                  "title": "kling-video/v4/image-to-video"
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "description": "The ID of the generated video.",
+                        "example": "60ac7c34-3224-4b14-8e7d-0aa0db708325"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "queued",
+                          "generating",
+                          "completed",
+                          "error"
+                        ],
+                        "description": "The current status of the generation task.",
+                        "example": "completed"
+                      },
+                      "video": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "url": {
+                                "type": "string",
+                                "format": "uri",
+                                "description": "The URL where the file can be downloaded from.",
+                                "example": "https://cdn.aimlapi.com/generations/hedgehog/1759866285599-0cdfb138-c03a-49d4-a601-4f6413e27b15.mp4"
+                              }
+                            },
+                            "required": [
+                              "url"
+                            ]
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "url": {
+                                  "type": "string",
+                                  "format": "uri",
+                                  "description": "The URL where the file can be downloaded from.",
+                                  "example": "https://cdn.aimlapi.com/generations/hedgehog/1759866285599-0cdfb138-c03a-49d4-a601-4f6413e27b15.mp4"
+                                }
+                              },
+                              "required": [
+                                "url"
+                              ]
+                            }
+                          },
+                          {
+                            "nullable": true
+                          }
+                        ]
+                      },
+                      "error": {
+                        "type": "object",
+                        "nullable": true,
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "message"
+                        ],
+                        "description": "Description of the error, if any."
+                      },
+                      "meta": {
+                        "type": "object",
+                        "nullable": true,
+                        "properties": {
+                          "usage": {
+                            "type": "object",
+                            "nullable": true,
+                            "properties": {
+                              "credits_used": {
+                                "type": "number",
+                                "description": "The number of tokens consumed during generation.",
+                                "example": 120000
+                              },
+                              "usd_spent": {
+                                "type": "number",
+                                "description": "The total amount of money spent by the user in USD.",
+                                "example": 0.06
+                              }
+                            },
+                            "required": [
+                              "credits_used",
+                              "usd_spent"
+                            ]
+                          }
+                        },
+                        "description": "Additional details about the generation."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "status"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "kling-video/v4/text-to-video": {
+    "openapi": "3.0.0",
+    "info": {
+      "title": "AIML API",
+      "version": "1.0.0"
+    },
+    "servers": [
+      {
+        "url": "https://api.aimlapi.com"
+      }
+    ],
+    "paths": {
+      "/v2/video/generations": {
+        "post": {
+          "operationId": "_v2_video_generations",
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "model": {
+                      "type": "string",
+                      "enum": [
+                        "kling-video/v4/text-to-video"
+                      ]
+                    },
+                    "prompt": {
+                      "type": "string",
+                      "maxLength": 2500,
+                      "description": "Text prompt for video generation. Mutually exclusive with multi_prompt."
+                    },
+                    "multi_prompt": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "prompt": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 512,
+                            "description": "Text prompt for this shot."
+                          },
+                          "duration": {
+                            "type": "integer",
+                            "description": "Shot duration in seconds.",
+                            "default": 5
+                          }
+                        },
+                        "required": [
+                          "prompt"
+                        ]
+                      },
+                      "minItems": 1,
+                      "description": "Per-shot prompts for multi-shot generation. Mutually exclusive with prompt. The video length is the sum of the shot durations (3-30 seconds in total)."
+                    },
+                    "duration": {
+                      "type": "integer",
+                      "description": "Video duration in seconds (3-30). With multi_prompt the video length is the sum of the shot durations instead.",
+                      "default": 5
+                    },
+                    "resolution": {
+                      "type": "string",
+                      "enum": [
+                        "720p",
+                        "1080p"
+                      ],
+                      "default": "1080p",
+                      "description": "The resolution of the output video, where the number refers to the short side in pixels."
+                    },
+                    "aspect_ratio": {
+                      "type": "string",
+                      "enum": [
+                        "16:9",
+                        "9:16",
+                        "1:1",
+                        "21:9"
+                      ],
+                      "default": "16:9",
+                      "description": "The aspect ratio of the generated video."
+                    }
+                  },
+                  "required": [
+                    "model"
+                  ],
+                  "title": "kling-video/v4/text-to-video"
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "description": "The ID of the generated video.",
+                        "example": "60ac7c34-3224-4b14-8e7d-0aa0db708325"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "queued",
+                          "generating",
+                          "completed",
+                          "error"
+                        ],
+                        "description": "The current status of the generation task.",
+                        "example": "completed"
+                      },
+                      "video": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "url": {
+                                "type": "string",
+                                "format": "uri",
+                                "description": "The URL where the file can be downloaded from.",
+                                "example": "https://cdn.aimlapi.com/generations/hedgehog/1759866285599-0cdfb138-c03a-49d4-a601-4f6413e27b15.mp4"
+                              }
+                            },
+                            "required": [
+                              "url"
+                            ]
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "url": {
+                                  "type": "string",
+                                  "format": "uri",
+                                  "description": "The URL where the file can be downloaded from.",
+                                  "example": "https://cdn.aimlapi.com/generations/hedgehog/1759866285599-0cdfb138-c03a-49d4-a601-4f6413e27b15.mp4"
+                                }
+                              },
+                              "required": [
+                                "url"
+                              ]
+                            }
+                          },
+                          {
+                            "nullable": true
+                          }
+                        ]
+                      },
+                      "error": {
+                        "type": "object",
+                        "nullable": true,
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "message"
+                        ],
+                        "description": "Description of the error, if any."
+                      },
+                      "meta": {
+                        "type": "object",
+                        "nullable": true,
+                        "properties": {
+                          "usage": {
+                            "type": "object",
+                            "nullable": true,
+                            "properties": {
+                              "credits_used": {
+                                "type": "number",
+                                "description": "The number of tokens consumed during generation.",
+                                "example": 120000
+                              },
+                              "usd_spent": {
+                                "type": "number",
+                                "description": "The total amount of money spent by the user in USD.",
+                                "example": 0.06
+                              }
+                            },
+                            "required": [
+                              "credits_used",
+                              "usd_spent"
+                            ]
+                          }
+                        },
+                        "description": "Additional details about the generation."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "status"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

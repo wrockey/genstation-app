@@ -95,7 +95,7 @@ final class GoldenPayloadTests: XCTestCase {
             .filter { $0.provider == .aimlapi }
             .flatMap { [$0.id] + $0.aliases })
         XCTAssertGreaterThan(ids.count, 100, "Catalog.all resolved to \(ids.count) AI/ML ids")
-        XCTAssertEqual(Set(GoldenPayloads.byModelId.keys).union(["alibaba/wan-3-0-video", "bytedance/seedance-2-5", "minimax/h3-max"]), ids,
+        XCTAssertEqual(Set(GoldenPayloads.byModelId.keys).union(AliasGroups.schemaVerifiedVideoIDs), ids,
                        "the golden fixtures and the catalog have drifted apart")
     }
 

@@ -30,6 +30,10 @@ public struct VideoWorkflowGuide: Sendable {
             return .init(title: canonical.contains("fast") ? "Veo 3.1 Fast" : "Veo 3.1", summary: "4, 6, or 8 seconds · 16:9 or 9:16 · 720p, 1080p, 4K", supportsAudio: true,
                 tips: ["Describe subject motion, camera movement, lighting, and sound separately.", "1080p and 4K require an 8-second clip.", "For image-to-video, use a starting frame with a short side of at least 720 pixels.", "Describe a continuous shot; this release does not expose video extension or reference-video inputs."])
         }
+        if canonical.hasPrefix("kling-video/v4/") {
+            return .init(title: "Kling 4.0", summary: "3–30 seconds · 720p or 1080p · text-to-video or first/last frames", supportsAudio: false,
+                tips: ["Describe a clear subject action and camera movement; prompts are limited to 2,500 characters.", "Text-to-video supports 16:9, 9:16, 1:1, and 21:9. Image-to-video follows the frame images.", "Frames must be at least 300 px per side, with an aspect ratio between 0.4 and 2.5.", "This model has no audio or negative-prompt controls. Start at 720p and 5 seconds to evaluate motion."])
+        }
         if canonical.contains("kling") {
             return .init(title: "Kling 3 Standard", summary: "3–15 seconds · text-to-video or first/last frames", supportsAudio: true,
                 tips: ["Describe a clear subject action and camera movement for a single shot.", "Text-to-video supports 16:9, 9:16, and 1:1. Image-to-video follows the frame image.", "A last frame requires Generate Audio to be off.", "Negative Prompt lists unwanted elements; CFG controls how closely the model follows the prompt."])

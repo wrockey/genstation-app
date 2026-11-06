@@ -36,7 +36,7 @@ final class AliasEquivalenceTests: XCTestCase {
 
     func testEveryIdInAGroupHasTheSameRecordedPayloads() {
         var comparisons = 0
-        for group in AliasGroups.groups where group.count > 1 {
+        for group in AliasGroups.groups where group.count > 1 && AliasGroups.schemaVerifiedVideoIDs.isDisjoint(with: group) {
             let head = group[0]
             guard let expected = GoldenPayloads.byModelId[head] else {
                 XCTFail("\(head) has no golden payload recording"); continue
@@ -58,11 +58,11 @@ final class AliasEquivalenceTests: XCTestCase {
                 comparisons += 1
             }
         }
-        XCTAssertEqual(comparisons, 83, "expected 83 alias spellings, compared \(comparisons)")
+        XCTAssertEqual(comparisons, 87, "expected 87 alias spellings, compared \(comparisons)")
     }
 
     func testEveryIdInAGroupNamesTheSameDescriptorTable() {
-        for group in AliasGroups.groups where group.count > 1 {
+        for group in AliasGroups.groups where group.count > 1 && AliasGroups.schemaVerifiedVideoIDs.isDisjoint(with: group) {
             let head = group[0]
             guard let expected = GoldenTableNames.byModelId[head] else {
                 XCTFail("\(head) has no recorded table name"); continue
@@ -78,7 +78,7 @@ final class AliasEquivalenceTests: XCTestCase {
     /// and same decode. Asserted anyway, from the id side: it is what makes "no fixture family is
     /// left un-checked" a fact rather than an argument, and it is free.
     func testEveryIdInAGroupHasTheSameRecordedMCPSchema() {
-        for group in AliasGroups.groups where group.count > 1 {
+        for group in AliasGroups.groups where group.count > 1 && AliasGroups.schemaVerifiedVideoIDs.isDisjoint(with: group) {
             let head = group[0]
             guard let headTable = GoldenTableNames.byModelId[head],
                   let expected = GoldenSchemas.byTable[headTable] else {
@@ -100,10 +100,10 @@ final class AliasEquivalenceTests: XCTestCase {
     /// that pins `ParamCatalog`'s per-alias keying: collapse those keys and this goes red on 79 ids.
     func testTheGroupsPartitionExactlyTheRecordedIdSet() {
         let flat = AliasGroups.groups.flatMap { $0 }
-        XCTAssertEqual(flat.count, 214)
-        XCTAssertEqual(Set(flat).count, 214, "an id appears in two groups")
-        XCTAssertEqual(Set(flat), Set(GoldenPayloads.byModelId.keys).union(["alibaba/wan-3-0-video", "bytedance/seedance-2-5", "minimax/h3-max"]))
-        XCTAssertEqual(Set(flat), Set(GoldenTableNames.byModelId.keys).union(["alibaba/wan-3-0-video", "bytedance/seedance-2-5", "minimax/h3-max"]))
+        XCTAssertEqual(flat.count, 225)
+        XCTAssertEqual(Set(flat).count, 225, "an id appears in two groups")
+        XCTAssertEqual(Set(flat), Set(GoldenPayloads.byModelId.keys).union(AliasGroups.schemaVerifiedVideoIDs))
+        XCTAssertEqual(Set(flat), Set(GoldenTableNames.byModelId.keys).union(AliasGroups.schemaVerifiedVideoIDs))
         XCTAssertEqual(Set(flat), ParamCatalog.migratedIds)
         for id in flat { XCTAssertEqual(id, id.lowercased(), "\(id) is not lowercased") }
     }
@@ -113,12 +113,12 @@ final class AliasEquivalenceTests: XCTestCase {
     /// Task 14, which is why the total and the AI/ML count are both stated.
     func testTheCatalogAgreesWithTheRecordedGrouping() {
         let aiml = Catalog.all.filter { $0.provider == .aimlapi }
-        XCTAssertEqual(aiml.count, 131, "expected 131 canonical AI/ML rows")
-        XCTAssertEqual(aiml.flatMap { [$0.id] + $0.aliases }.count, 214,
-                       "the canonical ids and their aliases must total the 214 registered spellings")
-        XCTAssertEqual(aiml.filter { !$0.aliases.isEmpty }.count, 53)
-        XCTAssertEqual(aiml.filter(\.isVideo).count, 77)
-        XCTAssertEqual(aiml.filter { !$0.isVideo }.count, 54)
+        XCTAssertEqual(aiml.count, 136, "expected 136 canonical AI/ML rows")
+        XCTAssertEqual(aiml.flatMap { [$0.id] + $0.aliases }.count, 225,
+                       "the canonical ids and their aliases must total the 225 registered spellings")
+        XCTAssertEqual(aiml.filter { !$0.aliases.isEmpty }.count, 58)
+        XCTAssertEqual(aiml.filter(\.isVideo).count, 79)
+        XCTAssertEqual(aiml.filter { !$0.isVideo }.count, 57)
 
         let fromCatalog = Set(aiml.map { Set([$0.id] + $0.aliases) })
         let fromFixture = Set(AliasGroups.groups.map { Set($0) })
@@ -197,6 +197,6 @@ final class AliasEquivalenceTests: XCTestCase {
                 checked += 1
             }
         }
-        XCTAssertEqual(checked, 214)
+        XCTAssertEqual(checked, 225)
     }
 }

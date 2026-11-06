@@ -1,0 +1,94 @@
+[
+  {
+    "id": "openai/gpt-image-2.6-flare",
+    "info": {
+      "releasedAt": "2026-11-05",
+      "developer": "Open AI",
+      "description": "",
+      "name": "GPT Image 2.6 Flare",
+      "docsJson": "https://api.aimlapi.com/docs-json?model=openai%2Fgpt-image-2.6-flare&endpoint=openai%2Fimage-editing"
+    },
+    "type": "openai/image-editing",
+    "aliases": [
+      "gpt-image-2.6-flare"
+    ],
+    "tags": [
+      "playground:image",
+      "tier:tier_2"
+    ]
+  },
+  {
+    "id": "openai/gpt-image-2.6-flare",
+    "info": {
+      "releasedAt": "2026-11-05",
+      "developer": "Open AI",
+      "description": "",
+      "name": "GPT Image 2.6 Flare",
+      "docsJson": "https://api.aimlapi.com/docs-json?model=openai%2Fgpt-image-2.6-flare&endpoint=openai%2Fimage-generations"
+    },
+    "type": "openai/image-generations",
+    "aliases": [
+      "gpt-image-2.6-flare"
+    ],
+    "tags": [
+      "playground:image",
+      "tier:tier_2"
+    ]
+  },
+  {
+    "id": "openai/gpt-image-2.6-sunburst",
+    "info": {
+      "releasedAt": "2026-11-05",
+      "developer": "Open AI",
+      "description": "",
+      "name": "GPT Image 2.6 Sunburst",
+      "docsJson": "https://api.aimlapi.com/docs-json?model=openai%2Fgpt-image-2.6-sunburst&endpoint=openai%2Fimage-editing"
+    },
+    "type": "openai/image-editing",
+    "aliases": [
+      "gpt-image-2.6-sunburst"
+    ],
+    "tags": [
+      "playground:image",
+      "tier:tier_2"
+    ]
+  },
+  {
+    "id": "openai/gpt-image-2.6-sunburst",
+    "info": {
+      "releasedAt": "2026-11-05",
+      "developer": "Open AI",
+      "description": "",
+      "name": "GPT Image 2.6 Sunburst",
+      "docsJson": "https://api.aimlapi.com/docs-json?model=openai%2Fgpt-image-2.6-sunburst&endpoint=openai%2Fimage-generations"
+    },
+    "type": "openai/image-generations",
+    "aliases": [
+      "gpt-image-2.6-sunburst"
+    ],
+    "tags": [
+      "playground:image",
+      "tier:tier_2"
+    ]
+  },
+  {
+    "id": "google/gemini-nano-banana-2.1",
+    "info": {
+      "releasedAt": "2026-10-06",
+      "name": "Nano Banana 2.1",
+      "developer": "Google",
+      "description": "Nano Banana 2.1 is an update to Nano Banana 2 (Gemini 3.1 Flash Image) for fast image generation and conversational editing, with improved visual quality, text rendering, multi-turn consistency and Google Search grounding at 1K, 2K and 4K.",
+      "isHottest": true,
+      "docsJson": "https://api.aimlapi.com/docs-json?model=google%2Fgemini-nano-banana-2.1&endpoint=openai%2Fimage-generations"
+    },
+    "type": "openai/image-generations",
+    "aliases": [
+      "gemini-nano-banana-2.1",
+      "google/nano-banana-2.1"
+    ],
+    "tags": [
+      "playground:image",
+      "tier:tier_2"
+    ]
+  }
+]

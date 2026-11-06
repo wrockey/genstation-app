@@ -6,7 +6,14 @@ final class VideoReleaseTests: XCTestCase {
         try Data(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/" + name + ".json"))
     }
     func testEverySupportedAIMLVideoChoiceMatchesOneCompleteCurrentSchemaBranch() throws {
-        let fixtures = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture("2026-09-video-intake-schemas")) as? [String: [String: Any]])
+        // One schema per supported video model, across intakes (September: Wan 3.0 … Kling 3.0;
+        // November: Kling 4.0). A model in both files would be ambiguous, so keys must be disjoint.
+        var fixtures: [String: [String: Any]] = [:]
+        for name in ["2026-09-video-intake-schemas", "2026-11-video-intake-schemas"] {
+            let intake = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture(name)) as? [String: [String: Any]])
+            XCTAssertTrue(Set(intake.keys).isDisjoint(with: fixtures.keys), name)
+            fixtures.merge(intake) { first, _ in first }
+        }
         XCTAssertEqual(Set(fixtures.keys), ReleaseModelPolicy.videoIDs)
         for id in ReleaseModelPolicy.videoIDs.sorted() {
             let model = try XCTUnwrap(Catalog.model(for: id))
@@ -88,5 +95,33 @@ final class VideoReleaseTests: XCTestCase {
             XCTAssertEqual(model.task, .video)
             XCTAssertEqual(model.secondImageParam, "last_image_url")
         }
+        let november = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture("2026-11-video-intake-models")) as? [[String: Any]])
+        XCTAssertEqual(november.count, 2)
+        for row in november {
+            let id = row["id"] as? String ?? ""
+            let model = try XCTUnwrap(Catalog.model(for: id))
+            XCTAssertEqual(model.displayName, (row["info"] as? [String: Any])?["name"] as? String)
+            XCTAssertEqual(model.task, .video)
+            XCTAssertTrue(ReleaseModelPolicy.allows(id, task: .video), id)
+            XCTAssertEqual(model.secondImageParam, model.requiresInputImage ? "tail_image_url" : nil, id)
+        }
+    }
+
+    /// Kling 4.0 has no audio control, so the Kling 3.0 "no audio with a last frame" rule must not
+    /// block it; its 2,500-character prompt limit is enforced before submission.
+    func testKling4FrameAndPromptConstraints() throws {
+        let kling4 = try XCTUnwrap(Catalog.model(for: "kling-video/v4/image-to-video"))
+        let rows = ParamCatalog.descriptors(for: kling4)
+        XCTAssertFalse(rows.contains { $0.wireKey == "generate_audio" || $0.wireKey == "aspect_ratio" })
+        XCTAssertNil(VideoRequestPolicy.parameterIssue(model: kling4, params: ParamDecoder.defaults(rows), imageCount: 2))
+        var body: [String: Any] = ["model": kling4.id, "prompt": String(repeating: "a", count: 2_501),
+                                   "image_url": "https://example.com/start.png", "resolution": "720p", "duration": 5]
+        XCTAssertNotNil(VideoRequestPolicy.payloadIssue(model: kling4, body: body))
+        body["prompt"] = String(repeating: "a", count: 2_500)
+        XCTAssertNil(VideoRequestPolicy.payloadIssue(model: kling4, body: body))
+        let kling4T2V = try XCTUnwrap(Catalog.model(for: "klingai/video-v4-text-to-video"))
+        XCTAssertEqual(kling4T2V.id, "kling-video/v4/text-to-video")
+        XCTAssertEqual(VideoWorkflowGuide.guide(for: kling4T2V.id)?.title, "Kling 4.0")
+        XCTAssertEqual(VideoWorkflowGuide.guide(for: "kling-video/v3/standard/text-to-video")?.title, "Kling 3 Standard")
     }
 }
