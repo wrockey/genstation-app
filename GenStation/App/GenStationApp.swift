@@ -2191,6 +2191,9 @@ class UIState: ObservableObject {
     }
     // Input images (user drops here)
         @Published var draftSourcePrompt: String?
+        /// Set when a queued video job is accepted; drives the brief "Prompt submitted" notice
+        /// under the Submit button. Cleared after a few seconds by whoever set it.
+        @Published var promptSubmittedNoticeID: UUID?
         @Published var imageSlots: [ImageSlot] = []
         
         // Output previews (small thumbnails only)

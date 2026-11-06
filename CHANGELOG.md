@@ -21,6 +21,8 @@ Source-only maintenance of the archived 2.1 code; not an App Store release. Deta
 - Fixed: after an app update, the AI/ML API model list saved by the previous build (kept up to 24
   hours) hid models added in the update until it expired or Refresh was pressed. A list saved by a
   different version or build is now refetched at launch.
+- Fixed: after a video submission was confirmed, the prompt was cleared and "Enter a prompt" appeared
+  under the Submit button. The prompt now stays in the form and "Prompt submitted" is shown briefly.
 - Tools: `tools/aiml_catalog_check.py` (new-model and schema-drift report) and
   `tools/linux-swift-test.sh` (run the package tests on Linux).
 

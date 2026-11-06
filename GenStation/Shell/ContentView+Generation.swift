@@ -83,7 +83,7 @@ extension ContentView {
             break
         }
         
-        // Remote video jobs are queue-backed and non-blocking: enqueue, clear the
+        // Remote video jobs are queue-backed and non-blocking: enqueue, keep the
         // form, and never gate the UI on isLoading (WS-3; findings #11/#18).
         if appState.settings.usesVideoQueue {
             submitVideoPrompt()
@@ -152,7 +152,7 @@ extension ContentView {
     }
     
     /// Non-blocking submit for remote (AIML) video jobs: builds and enqueues the
-    /// job, clears the prompt for the next one once the queue accepts it, and
+    /// job, confirms "Prompt submitted" (keeping the prompt) once the queue accepts it, and
     /// reports errors through the same alert flow — the Submit button never
     /// disables because a video job is running. Per-job progress/cancel lives
     /// in the Jobs panel.
@@ -170,8 +170,8 @@ extension ContentView {
 
         // Create the job record up front (in .preparing) so it appears in the Jobs
         // panel — and is cancellable — during input-image upload and payload build,
-        // before any HTTP request exists (finding C). The prompt is intentionally
-        // NOT cleared here: it clears only after a successful POST (finding B).
+        // before any HTTP request exists (finding C). The prompt is never cleared;
+        // the submitted confirmation shows only after a successful POST (finding B).
         let jobID = appState.jobQueue.beginJob(modelId: appState.settings.selectedVideoModel, prompt: promptSnapshot)
 
         let task = Task {
@@ -192,11 +192,17 @@ extension ContentView {
 
             do {
                 try await asyncGenerate(promptOverride: promptSnapshot, videoJobID: jobID, onVideoJobPosted: {
-                    // POST succeeded and the pending history item is written — free
-                    // the form for the next prompt (unless the user already typed
-                    // something new). Finding B: never clear before the POST.
-                    if appState.prompt == promptSnapshot {
-                        appState.prompt = ""
+                    // POST succeeded and the pending history item is written. The prompt
+                    // stays in the form so it can be tweaked or reused: clearing it left the
+                    // form showing "Enter a prompt" right after a successful submission.
+                    // Confirm the submission under the Submit button instead.
+                    let noticeID = UUID()
+                    appState.ui.promptSubmittedNoticeID = noticeID
+                    Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 4_000_000_000)
+                        if appState.ui.promptSubmittedNoticeID == noticeID {
+                            appState.ui.promptSubmittedNoticeID = nil
+                        }
                     }
                 })
             } catch is CancellationError {
@@ -1740,7 +1746,7 @@ extension ContentView {
 
                 // Hand off to the JobQueue: it POSTs immediately (not gated by the
                 // concurrency cap), writes the pending history item, fires onPosted
-                // (form clears only after a successful POST — findings A/B), then
+                // (the submit confirmation, only after a successful POST — findings A/B), then
                 // acquires a poll slot and polls -> downloads -> saves. Awaiting here
                 // keeps the error-alert flow; cancelling this task cancels the job.
                 guard let pollingEndpoint = model.pollingEndpoint else {

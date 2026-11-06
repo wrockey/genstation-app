@@ -515,9 +515,33 @@ struct MainFormView: View {
                         )
                         .transition(.opacity.combined(with: .scale))
                         .animation(.spring(response: 0.4, dampingFraction: 0.84), value: hint)
+                    } else if appState.ui.promptMode != .batch,
+                              appState.ui.promptSubmittedNoticeID != nil {
+                        HStack(spacing: 10) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 17, weight: .medium))
+                                .foregroundColor(.green)
+
+                            Text("Prompt submitted")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundColor(.primary)
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 12)
+                        .frame(maxWidth: .infinity)
+                        .background(.ultraThinMaterial)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .stroke(Color.green.opacity(0.3), lineWidth: 1)
+                        )
+                        .transition(.opacity.combined(with: .scale))
+                        .accessibilityElement(children: .combine)
                     }
                 }
                 .padding(.top, 8)
+                .animation(.spring(response: 0.4, dampingFraction: 0.84),
+                           value: appState.ui.promptSubmittedNoticeID)
             }
         }
     }
