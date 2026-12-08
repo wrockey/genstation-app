@@ -27,6 +27,8 @@ struct VideoJobRequest {
     let apiKey: String
     var provider: Provider = .aimlapi
     var requiresUserReview: Bool = false
+    /// Provenance outcome per uploaded frame, copied onto the history record.
+    var inputProvenance: [String]? = nil
     /// MCP durability hooks; UI callers leave these nil. Fail closed before POST or polling.
     var persistSubmissionIntent: (() throws -> Void)? = nil
     var persistRemoteSnapshot: ((HistoryItem) throws -> Void)? = nil
@@ -605,7 +607,7 @@ final class JobQueue: ObservableObject {
         let pollUrlString = pollingEndpoint + genId  // Assuming it ends with ?generation_id=
 
         let isAgentJob = jobs.first(where: { $0.id == jobID })?.agentOriginated == true
-        let pendingItem = HistoryItem(
+        var pendingItem = HistoryItem(
             prompt: finalPrompt,
             responseText: "Video generation queued with model: \(selectedModel). Job ID: \(genId). Poll URL: \(pollUrlString). Check back later or retrieve manually.",
             imagePath: nil,
@@ -624,6 +626,7 @@ final class JobQueue: ObservableObject {
             customAIMLEndpoint: submittedEndpoint,
             agentGenerated: isAgentJob ? true : nil
         )
+        pendingItem.inputProvenance = videoRequest.inputProvenance
         try videoRequest.persistRemoteSnapshot?(pendingItem)
         appState.historyState.history.append(.item(pendingItem))
         appState.ui.sessionGeneratedIDs.append(pendingItem.id)  // Track in session gallery
@@ -1047,6 +1050,7 @@ final class JobQueue: ObservableObject {
         if let index = appState.historyState.history.firstIndex(where: { $0.id == pendingItem.id }),
            case .item(var item) = appState.historyState.history[index] {
             item.imagePath = savedPath
+            item.originalFallback = AppStorageContext.fallbackLocation(forSavedPath: savedPath, outputDirectory: appState.settings.outputDirectory)
             item.responseText = "Video generated successfully and saved"
             item.status = .completed
             item.videoHasAudio = hasAudio
@@ -1244,6 +1248,7 @@ final class JobQueue: ObservableObject {
         // Persistence handled by HistoryState.history didSet
         appState.historyState.updateItem(id: item.id) { updatedItem in
             updatedItem.imagePath = savedPath
+            updatedItem.originalFallback = AppStorageContext.fallbackLocation(forSavedPath: savedPath, outputDirectory: appState.settings.outputDirectory)
             updatedItem.responseText = "Original media downloaded and saved"
             updatedItem.status = .completed
             updatedItem.videoHasAudio = item.task == .image ? nil : hasAudio

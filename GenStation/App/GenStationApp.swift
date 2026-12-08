@@ -214,6 +214,9 @@ class SettingsState: ObservableObject {
     @AppStorage("imageSubmissionMethod", store: AppStorageContext.defaults) var imageSubmissionMethod: ImageSubmissionMethod = .imgBB
     @AppStorage("base64ConvertToJPG", store: AppStorageContext.defaults) var base64ConvertToJPG: Bool = true
     @AppStorage("base64Scale50Percent", store: AppStorageContext.defaults) var base64Scale50Percent: Bool = false
+    /// Write IPTC DigitalSourceType = trainedAlgorithmicMedia into uploads of images GenStation
+    /// itself generated (library items). Truthful by construction; never touches C2PA-signed files.
+    @AppStorage("markUploadsAIGenerated", store: AppStorageContext.defaults) var markUploadsAIGenerated: Bool = true
     @Published var selectedGeminiModel: String = "gemini-3-pro-image-preview" {
         didSet { saveSelection() }
     }
@@ -1143,8 +1146,33 @@ class HistoryState: ObservableObject {
     /// refuses to write while it is false, which is what keeps an empty in-memory `history`
     /// from overwriting an intact `history_v2.json` after a failed load, and also covers the
     /// launch window before the detached decode `Task` finishes.
-    private var historyIsLoaded = false
+    private var historyIsLoaded = false {
+        didSet {
+            // Every load path sets this just before assigning `history` in the same main-queue
+            // turn, so the queued actions run on the next turn, once `history` is populated.
+            guard historyIsLoaded, !oldValue else { return }
+            DispatchQueue.main.async { [weak self] in self?.runWhenLoadedActions() }
+        }
+    }
     var isReadyForAgentOrganization: Bool { historyIsLoaded }
+    var isLoaded: Bool { historyIsLoaded }
+    private var whenLoadedActions: [() -> Void] = []
+
+    /// Runs `action` on the main queue once history has loaded (immediately if it already has).
+    /// Used by work that must see the real history, such as relinking it to a moved output folder.
+    func whenLoaded(_ action: @escaping () -> Void) {
+        if historyIsLoaded {
+            DispatchQueue.main.async(execute: action)
+        } else {
+            whenLoadedActions.append(action)
+        }
+    }
+
+    private func runWhenLoadedActions() {
+        let actions = whenLoadedActions
+        whenLoadedActions = []
+        actions.forEach { $0() }
+    }
 
     private var cancellables = Set<AnyCancellable>()
     
@@ -2184,6 +2212,9 @@ class UIState: ObservableObject {
         var maskURL: URL?
         var promptNodes: [NodeInfo] = []
         var selectedPromptIndex: Int = 0
+        /// Creator tool ("GenStation (model)") when the image came from GenStation's own library,
+        /// so uploads can be labelled AI-generated. Nil for user-supplied images.
+        var generatedBy: String? = nil
         var path: String { fullResolutionURL?.path ?? "" }
         static func == (lhs: ImageSlot, rhs: ImageSlot) -> Bool {
             lhs.id == rhs.id
@@ -2221,6 +2252,8 @@ class UIState: ObservableObject {
         @Published var batchCurrentIndex: Int = 0   // 0-based, currently generating
         @Published var batchTotalCount: Int = 0     // total items in this run
         @Published var outputFolderFallbackMessage: String? = nil
+        /// The output folder was moved, can't be found or opened, or history was relinked to it.
+        @Published var outputFolderNotice: OutputFolderNotice? = nil
 
         // Jobs panel: terminal-state rows (completed/failed/cancelled/expired) the
         // user dismissed via "Remove" or "Clear Finished". Keyed by history item id

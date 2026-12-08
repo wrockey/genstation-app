@@ -56,11 +56,16 @@ enum HistoryDraftCoordinator {
             app.errorItem = AlertError(message: issue, fullMessage: nil)
             return
         }
-        guard let image, let data = image.pngData() else {
+        // Keep the library file's exact bytes (and provenance labels) when directly uploadable.
+        let fileData = source.flatMap { try? Data(contentsOf: $0) }
+        let container = fileData.map(ImageContainer.detect) ?? .other
+        let keepsOriginal = [.png, .jpeg, .webp].contains(container)
+        guard let image, let data = keepsOriginal ? fileData : image.pngData() else {
             app.errorItem = AlertError(message: "The original image could not be converted. Your draft is unchanged.", fullMessage: nil)
             return
         }
-        let url = AppStorageContext.current.temporaryDirectory.appendingPathComponent("draft-\(UUID().uuidString).png")
+        let ext = keepsOriginal ? (container == .jpeg ? "jpg" : container.rawValue) : "png"
+        let url = AppStorageContext.current.temporaryDirectory.appendingPathComponent("draft-\(UUID().uuidString).\(ext)")
         do { try data.write(to: url, options: .atomic) }
         catch {
             app.errorItem = AlertError(message: "Could not save the draft input. Check available disk space.", fullMessage: nil)
@@ -98,7 +103,8 @@ enum HistoryDraftCoordinator {
             settings.grokVideoAudio = true
         case .comfyUI: break
         }
-        app.ui.imageSlots = [UIState.ImageSlot(thumbnail: image.downscaled(toMaxPixels: 512), fullResolutionURL: url)]
+        app.ui.imageSlots = [UIState.ImageSlot(thumbnail: image.downscaled(toMaxPixels: 512), fullResolutionURL: url,
+                                               generatedBy: item.generatorLabel)]
         app.ui.promptMode = .single
         app.ui.draftSourcePrompt = item.prompt
         app.prompt = destination.task == .image ? item.prompt : ""

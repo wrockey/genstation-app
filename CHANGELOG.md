@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.1.1 (build 20) — catalog maintenance, unreleased (November 2026)
+## 2.1.1 (build 22) — catalog maintenance, unreleased (November–December 2026)
 
 Source-only maintenance of the archived 2.1 code; not an App Store release. Details and evidence:
 `docs/maintenance/2026-11-05-model-catalog-update.md`.
@@ -23,6 +23,26 @@ Source-only maintenance of the archived 2.1 code; not an App Store release. Deta
   different version or build is now refetched at launch.
 - Fixed: after a video submission was confirmed, the prompt was cleared and "Enter a prompt" appeared
   under the Submit button. The prompt now stays in the form and "Prompt submitted" is shown briefly.
+- Fixed: when the output folder was moved, deleted, or copied back to its old path (where the old
+  permission no longer applies), history showed no media and nothing said why. At launch GenStation
+  now says the folder can't be found or opened and offers to choose it; when macOS followed a moved
+  folder, it offers to update history. Choosing a folder from any picker points history items whose
+  files are missing at the same files in the chosen folder. History entries are never removed.
+- Fixed: an original that could not be saved to the output folder was written to Downloads or the
+  app's temporary folder without saying so, and the sandboxed Downloads fallback itself failed
+  ("The file "Downloads" couldn't be opened."). History items now record where such an original
+  landed; History and Jobs show it and offer Move to Output Folder, or Re-download when the file is
+  gone. Re-downloading only reads the existing provider job or stored link; nothing is generated
+  again. `recover_video_job` does the same for finished agent videos.
+- Video first and last frames keep their AI-provenance labels: originals are uploaded unchanged when
+  the model accepts them, and a re-encode keeps the AI label while removing location, serial numbers
+  and owner names. New setting "Mark uploaded images as AI-generated when known" (on by default).
+  The approval prompt, History and agent job results show per-frame provenance.
+- Agents: `generate_video` and `validate_video_request` accept `input_image_method`
+  (`app_setting`, `imgbb` or `base64`) to choose for one request whether frames go to ImgBB as
+  public links or inline, without changing the app setting. It needs an ImgBB key saved in the app;
+  the approval prompt shows the choice and validation reports the resolved `input_hosting`. The
+  "already active" video error now names the active job.
 - Tools: `tools/aiml_catalog_check.py` (new-model and schema-drift report) and
   `tools/linux-swift-test.sh` (run the package tests on Linux).
 

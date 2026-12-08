@@ -132,13 +132,15 @@ func runMCPStdioServer() {
             var schema = toolDefinitions[index]["inputSchema"] as! [String: Any]
             var properties = schema["properties"] as! [String: Any]
             properties["input_images"] = ["type": "array", "maxItems": 14, "items": ["type": "string"], "description": "Image data URIs only, at most 20 MB decoded total and 64 MP per image. No paths, URLs or asset references. Hosting follows app settings after approval."]
+            properties["input_image_method"] = ["type": "string", "enum": ["app_setting", "imgbb", "base64"], "default": "app_setting",
+                "description": "How input frames reach the provider for this request. app_setting follows the app's Image Submission Method; imgbb uploads frames to ImgBB as public links that expire in about 10 minutes (needs an ImgBB key saved in the app and a model that accepts public URLs); base64 sends them inline. The approval prompt shows the choice. Part of the request's identity: keep it unchanged on retries. ImgBB links are public."]
             properties["request_label"] = imageProperties["request_label"]
             properties["request_id"] = imageProperties["request_id"]
             schema["properties"] = properties
             schema["required"] = ["model", "prompt", "request_id"]
             schema["additionalProperties"] = false
             toolDefinitions[index]["inputSchema"] = schema
-            toolDefinitions[index]["description"] = "Submit one AIML video with durable request_id and individual app approval. Returns immediately; poll get_job_status. Validate first. Preserve exact arguments and request_id; identical retries return the same job across restart, never a second POST. New IDs may incur another charge. Inputs are data URIs only; public hosting may occur after approval according to app settings. On recoverable use recover_video_job (GET-only); on submission_unknown stop and inspect provider billing—do not automatically resend. On insufficient_credits stop and ask the user to check provider billing. Native video providers are not added."
+            toolDefinitions[index]["description"] = "Submit one AIML video with durable request_id and individual app approval. Returns immediately; poll get_job_status. Validate first. Preserve exact arguments and request_id; identical retries return the same job across restart, never a second POST. New IDs may incur another charge. Inputs are data URIs only; optional input_image_method (app_setting, imgbb or base64) chooses whether frames become ImgBB public links after approval. On recoverable use recover_video_job (GET-only); on submission_unknown stop and inspect provider billing—do not automatically resend. On insufficient_credits stop and ask the user to check provider billing. Native video providers are not added."
         }
     }
     toolDefinitions += [
@@ -167,7 +169,7 @@ func runMCPStdioServer() {
         schema["required"] = ["model", "prompt"]
         toolDefinitions += [
             ["name": "validate_video_request", "description": "Validate curated AIML video parameters and decoded data-URI frames locally. No uploads, provider calls, approval or job allocation. Discover parameter_schema first; configured credentials are not verified. No arbitrary paths/URLs or asset references.", "inputSchema": schema],
-            ["name": "recover_video_job", "description": "Resume a durable video's known provider job or existing output using GET-only polling/download. Never submits generation or uploads inputs. Returns immediately; poll get_job_status. Does not need another paid approval. Cannot resolve submission_unknown without a recorded provider ID, or restore deleted history. Provider failure/expiry may still prevent recovery.", "inputSchema": objectSchema(["job_id": ["type": "string"]], required: ["job_id"])],
+            ["name": "recover_video_job", "description": "Resume a durable video's known provider job or existing output using GET-only polling/download. Never submits generation or uploads inputs. Also brings a done video whose original_location is downloads or temporary (saved there when the output folder was unavailable) into the output folder: moves the file, or re-downloads the existing result GET-only if that file is gone; needs an accessible output folder. Returns immediately; poll get_job_status. Does not need another paid approval. Cannot resolve submission_unknown without a recorded provider ID, or restore deleted history. Provider failure/expiry may still prevent recovery.", "inputSchema": objectSchema(["job_id": ["type": "string"]], required: ["job_id"])],
             ["name": "recover_workflow_job", "description": "Recover a saved ComfyUI job with a recorded server prompt ID using GET-only history/download, or relink its already saved original. Uses the bound server snapshot, never a new generation POST or upload. Returns immediately; poll get_job_status. Missing server history may prevent recovery. Cannot resolve submission_unknown without a prompt ID. Respects disabled/revoked access.", "inputSchema": objectSchema(["job_id": ["type": "string"]], required: ["job_id"])],
         ]
     }

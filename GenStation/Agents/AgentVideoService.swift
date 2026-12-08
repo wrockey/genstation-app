@@ -15,6 +15,10 @@ final class AgentVideoService {
     private var enabled = true
     private var revision = 0
     private var running = false
+    /// The ledger job holding the single agent-video slot while `running`.
+    private var activeJobID: String?
+    /// Names GenStation as creator for input bytes it generated (shared asset manifests).
+    var generatorLabel: (Data) -> String? = { _ in nil }
     private var recovering = Set<String>()
     private var lastCheck: [String: Date] = [:]
 
@@ -55,15 +59,18 @@ final class AgentVideoService {
         do { try MCPImageInputs.validate(contract.inputImages) }
         catch let error as MCPImageInputError { throw MCPError(code: .inputImageInvalid, message: "Input image \(error.index): \(error.reason)") }
         if !contract.inputImages.isEmpty {
-            let hosted = app.settings.imageSubmissionMethod == .imgBB && contract.model.acceptsPublicURL
-            guard hosted || contract.model.acceptsBase64 else { throw AgentImageError("This model needs public image hosting. Configure ImgBB in the app or choose a model supporting data URI inputs.") }
+            let hosted = contract.usesPublicImageLinks(appSettingIsImgBB: app.settings.imageSubmissionMethod == .imgBB)
+            guard hosted || contract.model.acceptsBase64 else { throw AgentImageError("This model needs public image hosting. Pass input_image_method: imgbb (with an ImgBB key saved in the app) or choose a model supporting data URI inputs.") }
             if hosted, !ImgBBClient.isPlausibleKey(app.settings.imgbbApiKey) { throw AgentImageError("Configure a valid ImgBB key before using public frame hosting.") }
         }
         return contract
     }
     func validate(_ args: [String: Any]) throws -> [String: Any] {
         let contract = try prepare(args, submitting: false)
+        let hosted = contract.usesPublicImageLinks(appSettingIsImgBB: app?.settings.imageSubmissionMethod == .imgBB)
         return ["valid": true, "provider": "aimlapi", "model": contract.model.id, "input_count": contract.inputImages.count,
+                "input_image_method": contract.inputImageMethod.rawValue,
+                "input_hosting": contract.inputImages.isEmpty ? "none" : (hosted ? "imgbb_public_link" : "inline_base64"),
                 "credential_configured": !(app?.settings.aimlapiKey.isEmpty ?? true), "network_requests": 0,
                 "approval": "individual_request", "price_status": "unknown", "storage_ready": storageError == nil]
     }
@@ -73,11 +80,19 @@ final class AgentVideoService {
         // Check replay before credentials/catalog validation: an old job must remain retrievable.
         guard let requestID = args["request_id"] as? String else { throw AgentImageError("Video request_id is required. Keep the exact arguments for reconnects.") }
         if let existing = try ledger.existing(requestID: requestID, arguments: args) { return try status(existing.id)! }
-        guard !running else { throw AgentImageError("An agent video generation is already active. Poll it before starting another.") }
+        guard !running else {
+            let active = activeJobID.flatMap { ledger.jobs[$0] }
+            var data: [String: Any] = [:]
+            if let active { data = ["active_job_id": active.id, "active_request_id": active.requestID, "active_status": active.status] }
+            throw MCPError(code: .invalidParams,
+                           message: AgentVideoJob.activeConflictMessage(jobID: active?.id, requestID: active?.requestID, status: active?.status),
+                           data: data.isEmpty ? nil : data)
+        }
         let contract = try prepare(args, submitting: true)
         guard app?.settings.aimlapiKey.isEmpty == false else { throw MCPError(code: .modelUnavailable, message: "Configure your AIML API key in GenStation.") }
         let job = try ledger.register(requestID: requestID, arguments: args, at: file)
         running = true
+        activeJobID = job.id
         Task { await run(job.id, contract: contract) }
         return result(job)
     }
@@ -92,23 +107,36 @@ final class AgentVideoService {
         }
     }
     private func run(_ id: String, contract: AgentVideoContract) async {
-        defer { running = false }
+        defer { running = false; activeJobID = nil }
         let accessRevision = revision
         var queueID: UUID?
         do {
             guard let app else { throw AgentImageError("App unavailable.") }
             let method = app.settings.imageSubmissionMethod
-            let hosted = !contract.inputImages.isEmpty && method == .imgBB && contract.model.acceptsPublicURL
+            let hosted = !contract.inputImages.isEmpty && contract.usesPublicImageLinks(appSettingIsImgBB: method == .imgBB)
             let details = String(data: try JSONSerialization.data(withJSONObject: contract.parameters, options: [.sortedKeys]), encoding: .utf8) ?? ""
+            // Prepare the exact frame bytes before approval (local only) so the dialog and the
+            // job record say whether provenance metadata will reach the provider.
+            let prepared: [PreparedUpload]
+            do {
+                prepared = contract.inputImages.isEmpty ? [] : try MCPImageInputs.prepare(from: contract.inputImages, model: contract.model, appState: app,
+                    frameLimits: VideoFrameUploadLimits.limits(forModel: contract.model.id), generatorLabel: generatorLabel, useImgBB: hosted)
+            } catch let error as MCPImageInputError {
+                throw MCPError(code: .inputImageInvalid, message: "Input image \(error.index): \(error.reason)")
+            }
+            let provenance = prepared.map(\.report.summary)
+            if !provenance.isEmpty { try update(id) { $0.inputProvenance = provenance } }
+            let provenanceText = provenance.enumerated().map { "\nInput \($0.offset + 1): \($0.element)" }.joined()
             let approved = await AgentImageService.approve(jobID: id, requestID: ledger.jobs[id]?.requestID, requestLabel: ledger.jobs[id]?.requestLabel, createdAt: ledger.jobs[id]?.createdAt, prompt: contract.prompt,
-                model: "AIML video • \(contract.model.id)\nInput images: \(contract.inputImages.count)\n\(details)",
+                model: "AIML video • \(contract.model.id)\nInput images: \(contract.inputImages.count)\(provenanceText)\n\(details)",
                 notice: "One video request. Price and maximum charge are unknown; provider charges may apply even after a failure or local cancellation. " + (hosted ? "Input images will be uploaded to ImgBB as public links before submission." : "Input images, if present, go directly to the selected provider."))
             guard approved, enabled, accessRevision == revision else {
                 try update(id) { $0.status = "denied"; $0.message = "Denied or agent access disabled. No generation submitted." }; return
             }
-            guard method == app.settings.imageSubmissionMethod else { throw AgentImageError("Image submission settings changed during approval. No generation submitted.") }
+            // Only a request that follows the app setting depends on it staying the same.
+            guard contract.inputImageMethod != .appSetting || method == app.settings.imageSubmissionMethod else { throw AgentImageError("Image submission settings changed during approval. No generation submitted.") }
             try update(id) { $0.status = "preparing" }
-            let refs = contract.inputImages.isEmpty ? [] : try await MCPImageInputs.build(from: contract.inputImages, model: contract.model, appState: app)
+            let refs = prepared.isEmpty ? [] : try await MCPImageInputs.publish(prepared, model: contract.model, appState: app, useImgBB: hosted)
             guard enabled, accessRevision == revision else { throw AgentImageError("Agent access disabled before video submission. Any completed public image uploads may remain at the host.") }
             let body = try contract.body(references: refs)
             guard let url = URL(string: contract.model.generationEndpoint), let polling = contract.model.pollingEndpoint else { throw AgentImageError("Video endpoints unavailable.") }
@@ -120,7 +148,8 @@ final class AgentVideoService {
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
             var queued = VideoJobRequest(urlRequest: request, modelId: contract.model.id, prompt: contract.prompt,
                 pollingEndpoint: polling, submittedEndpoint: contract.model.generationEndpoint,
-                submittedPayload: String(data: request.httpBody!, encoding: .utf8), apiKey: app.settings.aimlapiKey)
+                submittedPayload: String(data: request.httpBody!, encoding: .utf8), apiKey: app.settings.aimlapiKey,
+                inputProvenance: provenance.isEmpty ? nil : provenance)
             queued.persistSubmissionIntent = { [weak self] in
                 guard let self, self.enabled, self.revision == accessRevision else { throw CancellationError() }
                 try self.update(id) { $0.status = "submitting"; $0.billing = "unknown" }
@@ -260,6 +289,18 @@ final class AgentVideoService {
         guard let item = currentItem(job, restoreGap: true) else { throw AgentImageError("Video history item was deleted. No generation or recovery started.") }
         guard item.pollingEndpoint == original.pollingEndpoint, item.jobId == original.jobId else { throw AgentImageError("History recovery identity changed. No request sent.") }
         guard !recovering.contains(id), app.jobQueue.activeJob(forHistoryItem: item.id) == nil else { return }
+        // A finished original saved to Downloads or the temporary directory: move it into the
+        // output folder, or, when that file is gone, re-download the existing result (GET only).
+        // Requires an accessible output folder, so it can never land in a fallback again.
+        if item.status == .completed, item.fallbackLocation(appState: app) != nil {
+            switch try FallbackOriginalRelocator.relocate(item, appState: app) {
+            case .moved:
+                try refresh(id)
+            case .downloading:
+                try update(id) { $0.status = "saving"; $0.historyLinked = true; $0.message = nil; $0.manifest = nil }
+            }
+            return
+        }
         if item.status == .completed && item.fileExists(appState: app) { try refresh(id); return }
         try update(id) { $0.status = item.videoUrl == nil && item.sourceAssetURL == nil ? "polling" : "saving"; $0.historyLinked = true; $0.message = nil }
         recovering.insert(id); lastCheck[id] = Date()
@@ -285,6 +326,7 @@ final class AgentVideoService {
         result.merge(summary(job).json(now: Date())) { _, new in new }
         if let message = job.message { result["message"] = message }
         if let errorCode = job.errorCode { result["error_code"] = errorCode }
+        if let provenance = job.inputProvenance { result["input_provenance"] = provenance }
         if let reasons = job.filterReasons { result["filter_source"] = "genstation_local"; result["filter_reasons"] = reasons.map(\.json) }
         if let manifest = job.manifest, !AgentAssetAccess.revoked(manifest.assetID) {
             result["asset_ids"] = [manifest.assetID.uuidString]
@@ -295,6 +337,10 @@ final class AgentVideoService {
         if let item = currentItem(job), !AgentAssetAccess.revoked(item.id), job.status == "done", let path = item.imagePath, let app {
             guard AppStorageContext.permitsOriginal(URL(fileURLWithPath: path)) else { return result }
             result["file_path"] = path
+            if let location = item.fallbackLocation(appState: app) {
+                result["original_location"] = location.rawValue
+                result["warning"] = "The original was saved to \(location == .temporary ? "the app's temporary folder, which the system may clear" : "Downloads") instead of the output folder. Call recover_video_job with this job_id to move it there (no generation, no charge)."
+            }
             let directory = app.settings.outputDirectory
             let access = directory?.startAccessingSecurityScopedResource() ?? false
             defer { if access { directory?.stopAccessingSecurityScopedResource() } }

@@ -63,6 +63,14 @@ final class AgentImageService {
          "input_images": "data:image/...;base64,... or asset:<asset_id> from list_assets; no paths or remote URLs"]
     }
 
+    /// "GenStation (model)" when these exact bytes are an original GenStation generated for an
+    /// agent image request (its recorded manifest), so uploads can be labelled AI-generated.
+    func generatorLabel(for data: Data) -> String? {
+        let sha = AgentAssetManifest.sha256Hex(data)
+        return ledger.jobs.values.flatMap { $0.manifests ?? [] }.first { $0.sha256 == sha }
+            .map { "GenStation (\($0.model ?? "unknown model"))" }
+    }
+
     func allowed(_ id: UUID) -> Bool {
         !AgentAssetAccess.revoked(id) && (AgentAssetAccess.shared(id) || ledger.jobs.values.contains { $0.assetIDs.contains(id) })
     }
@@ -168,11 +176,14 @@ final class AgentImageService {
         var totalBytes = 0
         for spec in specs {
             let data: Data
+            var generatedBy: String?
             if spec.hasPrefix("asset:"), let id = UUID(uuidString: String(spec.dropFirst(6))) {
-                data = try readOriginal(asset(id)); sourceIDs.append(id)
+                let item = try asset(id)
+                data = try readOriginal(item); sourceIDs.append(id); generatedBy = item.generatorLabel
             } else {
                 guard spec.utf8.count <= 28_000_000, spec.hasPrefix("data:image/"), let comma = spec.firstIndex(of: ","), spec[..<comma].hasSuffix(";base64"), let decoded = Data(base64Encoded: String(spec[spec.index(after: comma)...])) else { throw AgentImageError("input_images must contain image data URIs or shared asset references. Paths and remote URLs are not accepted.") }
                 data = decoded
+                generatedBy = generatorLabel(for: decoded)
             }
             totalBytes += data.count
             guard totalBytes <= 20_000_000, let source = CGImageSourceCreateWithData(data as CFData, nil),
@@ -180,7 +191,8 @@ final class AgentImageService {
                   let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int,
                   width > 0, height > 0, width <= 16_384, height <= 16_384, width * height <= 64_000_000,
                   let image = PlatformImage(platformData: data),
-                  let converted = processImageForUpload(image: image, originalData: data, format: "jpeg", isBase64: true) else { throw AgentImageError("Input images must decode safely, total at most 20 MB, and each contain at most 64 megapixels.") }
+                  let converted = processImageForUpload(image: image, originalData: data, format: "jpeg", isBase64: true,
+                      generatedBy: generatedBy, markGenerated: app?.settings.markUploadsAIGenerated ?? false) else { throw AgentImageError("Input images must decode safely, total at most 20 MB, and each contain at most 64 megapixels.") }
             references.append("data:\(converted.mimeType);base64,\(converted.data.base64EncodedString())")
         }
         return (contract, references, sourceIDs)

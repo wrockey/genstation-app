@@ -34,6 +34,15 @@ public struct HistoryItem: Identifiable, Codable, Equatable, Sendable {
     // True when the generation was requested by an agent through the MCP server (WS-7).
     // Optional + encodeIfPresent/decodeIfPresent so old history files round-trip unchanged.
     public var agentGenerated: Bool?
+    /// Where the original landed when it could not be saved to the output folder
+    /// (Downloads or the app's temporary directory). `nil` means the output folder (or,
+    /// with none configured, Downloads as the normal destination). Encoded only when
+    /// present so old history files round-trip unchanged; cleared once the original is
+    /// moved or re-downloaded into the output folder.
+    public var originalFallback: OriginalFallbackLocation?
+    /// One line per uploaded input image saying whether provenance metadata reached the provider
+    /// (`UploadProvenanceReport.summary`). Optional so older history files round-trip unchanged.
+    public var inputProvenance: [String]?
 
     public init(
         id: UUID = UUID(),
@@ -128,6 +137,10 @@ public struct HistoryItem: Identifiable, Codable, Equatable, Sendable {
         self.sourceWorkflowRevision = try container.decodeIfPresent(Int.self, forKey: .sourceWorkflowRevision)
         self.costUSD = try container.decodeIfPresent(Double.self, forKey: .costUSD)
         self.agentGenerated = try container.decodeIfPresent(Bool.self, forKey: .agentGenerated)
+        // Lenient like `mode`: an unknown location written by a newer build reads as nil.
+        self.originalFallback = try container.decodeIfPresent(String.self, forKey: .originalFallback)
+            .flatMap(OriginalFallbackLocation.init(rawValue:))
+        self.inputProvenance = try container.decodeIfPresent([String].self, forKey: .inputProvenance)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -159,13 +172,15 @@ public struct HistoryItem: Identifiable, Codable, Equatable, Sendable {
         try container.encodeIfPresent(sourceWorkflowRevision, forKey: .sourceWorkflowRevision)
         try container.encodeIfPresent(costUSD, forKey: .costUSD)
         try container.encodeIfPresent(agentGenerated, forKey: .agentGenerated)
+        try container.encodeIfPresent(originalFallback, forKey: .originalFallback)
+        try container.encodeIfPresent(inputProvenance, forKey: .inputProvenance)
     }
 
     enum CodingKeys: String, CodingKey {
         case id, prompt, responseText, imagePath, date, mode, task, workflowName, modelUsed
         case batchId, indexInBatch, totalInBatch, jobId, status, videoUrl, videoHasAudio
         case pollingEndpoint, customAIMLPayload, customAIMLEndpoint, parentItemId, costUSD, parentAssetIDs, sourceWorkflowID, sourceWorkflowRevision, workflowInputs
-        case agentGenerated, sourceAssetURL
+        case agentGenerated, sourceAssetURL, originalFallback, inputProvenance
     }
 }
 

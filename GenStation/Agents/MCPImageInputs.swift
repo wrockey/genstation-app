@@ -32,26 +32,51 @@ enum MCPImageInputs {
     /// rejected — see decodeSpec). Returns image-reference strings suitable to place in
     /// the request body: `data:<mime>;base64,<...>` for base64, or a public URL for
     /// ImgBB. Throws MCPImageInputError with the offending index on any failure.
-    static func build(from specs: [String], model: CatalogModel, appState: AppState) async throws -> [String] {
+    static func build(from specs: [String], model: CatalogModel, appState: AppState, frameLimits: UploadImageLimits? = nil,
+                      generatorLabel: (Data) -> String? = { _ in nil }, useImgBB: Bool? = nil) async throws -> [String] {
+        let prepared = try prepare(from: specs, model: model, appState: appState, frameLimits: frameLimits, generatorLabel: generatorLabel, useImgBB: useImgBB)
+        return try await publish(prepared, model: model, appState: appState, useImgBB: useImgBB)
+    }
+
+    /// Whether uploads become ImgBB public links. `useImgBB` is a per-request choice that
+    /// overrides the app's Image Submission Method; `nil` follows the setting.
+    private static func wantsPublicURL(model: CatalogModel, appState: AppState, useImgBB: Bool?) -> Bool {
+        guard model.acceptsPublicURL else { return false }
+        return useImgBB ?? (appState.settings.imageSubmissionMethod == .imgBB)
+    }
+
+    /// Local-only step: decodes and prepares the exact bytes that will be uploaded, with a
+    /// provenance report per image, so approval can show them before any network request.
+    /// `frameLimits` (video frames) lets accepted originals pass through unchanged.
+    /// `generatorLabel` names GenStation as creator when it recognises bytes it generated.
+    static func prepare(from specs: [String], model: CatalogModel, appState: AppState, frameLimits: UploadImageLimits? = nil,
+                        generatorLabel: (Data) -> String? = { _ in nil }, useImgBB: Bool? = nil) throws -> [PreparedUpload] {
         // Resolve the submission method the same way the UI does, then constrain to
         // what MCP supports (base64 or public URL). Binary-only models are rejected.
-        let wantURL = appState.settings.imageSubmissionMethod == .imgBB && model.acceptsPublicURL
-        let canBase64 = model.acceptsBase64
-        guard wantURL || canBase64 else {
+        let wantURL = wantsPublicURL(model: model, appState: appState, useImgBB: useImgBB)
+        guard wantURL || model.acceptsBase64 else {
             throw MCPImageInputError(index: 0,
                 reason: "Model '\(model.id)' needs binary image submission, which MCP does not support yet.")
         }
-
-        var refs: [String] = []
-        for (i, spec) in specs.enumerated() {
+        return try specs.enumerated().map { i, spec in
             let data = try decodeSpec(spec, index: i)
             guard let image = PlatformImage(platformData: data) else {
                 throw MCPImageInputError(index: i, reason: "Not a decodable image.")
             }
-            guard let processed = processImageForUpload(
-                    image: image, originalData: data, format: "jpeg", isBase64: !wantURL) else {
+            guard let processed = prepareImageForUpload(
+                    image: image, originalData: data, format: "jpeg", isBase64: !wantURL, passThroughLimits: frameLimits,
+                    generatedBy: generatorLabel(data), markGenerated: appState.settings.markUploadsAIGenerated) else {
                 throw MCPImageInputError(index: i, reason: "Failed to process image for upload.")
             }
+            return processed
+        }
+    }
+
+    /// Network step: ImgBB links or data URIs for prepared uploads.
+    static func publish(_ prepared: [PreparedUpload], model: CatalogModel, appState: AppState, useImgBB: Bool? = nil) async throws -> [String] {
+        let wantURL = wantsPublicURL(model: model, appState: appState, useImgBB: useImgBB)
+        var refs: [String] = []
+        for (i, processed) in prepared.enumerated() {
             if wantURL {
                 refs.append(try await uploadToImgBB(processed.data, apiKey: appState.settings.imgbbApiKey, index: i))
             } else {

@@ -976,6 +976,12 @@ struct LazyThumbnailView: View {
     
     // MARK: - Load Full-Resolution Image (for input slots)
     static func loadFullImage(for item: HistoryItem, appState: AppState) async -> PlatformImage? {
+        guard let imageData = await loadOriginalData(for: item, appState: appState) else { return nil }
+        return PlatformImage(platformData: imageData)
+    }
+
+    /// The library file's exact bytes, so reuse as an input keeps its provenance metadata.
+    static func loadOriginalData(for item: HistoryItem, appState: AppState) async -> Data? {
         guard let path = item.imagePath else { return nil }
         let fileURL = URL(fileURLWithPath: path)
         
@@ -990,8 +996,7 @@ struct LazyThumbnailView: View {
             data = try? Data(contentsOf: fileURL)
         }
         
-        guard let imageData = data else { return nil }
-        return PlatformImage(platformData: imageData)
+        return data
     }
     
     // MARK: - Private: Shared thumbnail logic (unchanged from your code)

@@ -24,8 +24,9 @@ try:
     check(by_name['generate_video']['annotations']['idempotentHint'], 'identical video replay is idempotent')
     check(by_name['validate_video_request']['annotations']['readOnlyHint'], 'preflight read-only hint')
     check(by_name['recover_video_job']['annotations']['idempotentHint'], 'recovery idempotent hint')
+    check('original_location' in by_name['recover_video_job']['description'] and 'never submits' in by_name['recover_video_job']['description'].lower(), 'fallback relocation described as GET-only/no generation')
     guide = client.rpc('resources/read', {'uri': 'genstation://docs/image-workflow'})['result']['contents'][0]['text']
-    check(all(t in guide for t in ['submission_unknown', 'recover_video_job', 'validate_video_request', 'GET-only']), 'durable video recovery instructions bundled')
+    check(all(t in guide for t in ['submission_unknown', 'recover_video_job', 'validate_video_request', 'GET-only', 'original_location']), 'durable video recovery instructions bundled')
     models, error = client.tool('list_models', {'type': 'video'})
     check(not error and models['models'], 'video model discovery')
     for model in models['models']:

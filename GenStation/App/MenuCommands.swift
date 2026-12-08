@@ -194,6 +194,7 @@ struct FileMenuCommands: Commands {
                 let bookmarkData = try url.bookmarkData(options: [.withSecurityScope])
                 AppStorageContext.defaults.set(bookmarkData, forKey: "outputDirBookmark")
                 appState.settings.outputDirectory = url
+                appState.outputFolderChosen(url)
             } catch {
                 Log.debug("Failed to create bookmark: \(error)")
             }

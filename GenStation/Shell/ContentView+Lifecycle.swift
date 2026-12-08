@@ -1,5 +1,6 @@
 //ContentView+Lifecycle.swift
 import Foundation
+import GenStationCore
 
 extension ContentView {
     func performOnAppear() {
@@ -51,8 +52,9 @@ extension ContentView {
         let bookmarkData = AppStorageContext.defaults.data(forKey: "outputDirBookmark")
         Log.debug("iOS Bookmark: Found bookmark data: \(bookmarkData != nil), size: \(bookmarkData?.count ?? 0)")
 
+        var outputFolderStatus: OutputFolderStatus = .available
         if let bookmarkData = bookmarkData {
-            await resolveOutputDirBookmark(bookmarkData: bookmarkData)
+            outputFolderStatus = await resolveOutputDirBookmark(bookmarkData: bookmarkData)
         } else {
             let output = AppStorageContext.current.outputDirectory
             do {
@@ -65,6 +67,7 @@ extension ContentView {
 
         // Now load history (thumbnails will need the security scope)
         appState.historyState.loadHistory()
+        presentOutputFolderNotice(for: outputFolderStatus)
         appState.ui.loadCustomStyles()
 
         // Check for pending video jobs after history is loaded
@@ -82,69 +85,77 @@ extension ContentView {
         }
     }
 
-    private func resolveOutputDirBookmark(bookmarkData: Data) async {
-        Log.debug("iOS Bookmark: Attempting to resolve output directory bookmark (\(bookmarkData.count) bytes)")
+    /// Resolves the saved output folder and reports what launch found. Never deletes the stored
+    /// bookmark: resolution failures can be transient (unmounted volume, signature change), and
+    /// the user re-picking the folder overwrites it anyway.
+    private func resolveOutputDirBookmark(bookmarkData: Data) async -> OutputFolderStatus {
+        let recordedPath = OutputFolderRecord.path ?? OutputFolderRecord.path(inBookmark: bookmarkData)
+#if os(macOS)
+        let resolveOptions: URL.BookmarkResolutionOptions = [.withSecurityScope]
+        let creationOptions: URL.BookmarkCreationOptions = [.withSecurityScope]
+#else
+        let resolveOptions: URL.BookmarkResolutionOptions = []
+        let creationOptions: URL.BookmarkCreationOptions = []
+#endif
         var isStale = false
+        var resolvedURL: URL?
         do {
-#if os(macOS)
-            let resolveOptions: URL.BookmarkResolutionOptions = [.withSecurityScope]
-#else
-            let resolveOptions: URL.BookmarkResolutionOptions = []
-#endif
-            let resolvedURL = try URL(resolvingBookmarkData: bookmarkData, options: resolveOptions, bookmarkDataIsStale: &isStale)
-            Log.debug("iOS Bookmark: Resolved to \(resolvedURL.path), isStale=\(isStale)")
+            resolvedURL = try URL(resolvingBookmarkData: bookmarkData, options: resolveOptions, bookmarkDataIsStale: &isStale)
+        } catch {
+            Log.debug("Output folder bookmark did not resolve: \(error.localizedDescription)")
+        }
 
-            if isStale {
-                // Stale bookmarks are refreshable: mint new bookmark data from the
-                // resolved URL and keep going. Never delete the stored bookmark here —
-                // a failed refresh still leaves the user able to retry next launch.
-                Log.debug("Bookmark: stale, attempting refresh")
-#if os(macOS)
-                let creationOptions: URL.BookmarkCreationOptions = [.withSecurityScope]
-#else
-                let creationOptions: URL.BookmarkCreationOptions = []
-#endif
-                if let refreshed = try? resolvedURL.bookmarkData(options: creationOptions, includingResourceValuesForKeys: nil, relativeTo: nil) {
-                    AppStorageContext.defaults.set(refreshed, forKey: "outputDirBookmark")
-                    Log.debug("Bookmark: refreshed and re-saved")
-                }
-                let didStart = resolvedURL.startAccessingSecurityScopedResource()
-                if didStart || FileManager.default.fileExists(atPath: resolvedURL.path) {
-                    appState.settings.outputDirectory = resolvedURL
+        var isAccessible = false
+        if let url = resolvedURL {
+            // Keep the scope active for the session (balanced when the folder changes or the
+            // app quits). Then check the folder can really be listed: a folder re-created at the
+            // old path exists, but the old bookmark grants no access to it.
+            _ = url.startAccessingSecurityScopedResource()
+            isAccessible = OutputFolderRecord.isAccessible(url)
+            if isStale && isAccessible,
+               let refreshed = try? url.bookmarkData(options: creationOptions, includingResourceValuesForKeys: nil, relativeTo: nil) {
+                AppStorageContext.defaults.set(refreshed, forKey: "outputDirBookmark")
+                Log.debug("Bookmark: stale, refreshed and re-saved")
+            }
+        }
+
+        let status = OutputFolderStatus.evaluate(recordedPath: recordedPath,
+                                                 resolvedPath: resolvedURL?.path,
+                                                 isAccessible: isAccessible)
+        Log.info("Output folder at launch: \(status)")
+        switch status {
+        case .available, .moved:
+            appState.settings.outputDirectory = resolvedURL
+            if case .available = status, let url = resolvedURL { OutputFolderRecord.path = url.path }
+        case .unavailable(let expectedPath):
+            // Keep pointing at the expected location, so a save still explains why it fell back
+            // to Downloads, and Settings shows which folder is missing.
+            if let expectedPath {
+                appState.settings.outputDirectory = URL(fileURLWithPath: expectedPath, isDirectory: true)
+                OutputFolderRecord.path = expectedPath
+            }
+        }
+        return status
+    }
+
+    /// Shows the launch notice once history has loaded, so a moved folder can offer to relink it.
+    private func presentOutputFolderNotice(for status: OutputFolderStatus) {
+        switch status {
+        case .available:
+            return
+        case .unavailable(let expectedPath):
+            appState.ui.outputFolderNotice = OutputFolderNotice(kind: .unavailable(expectedPath: expectedPath))
+        case .moved(let from, let to):
+            let newURL = appState.settings.outputDirectory ?? URL(fileURLWithPath: to, isDirectory: true)
+            appState.historyState.whenLoaded {
+                let count = appState.relinkableHistoryCount(from: from, to: newURL)
+                if count == 0 {
+                    // Nothing in history depends on the old path: adopt the new one quietly.
+                    OutputFolderRecord.path = newURL.path
                 } else {
-                    DispatchQueue.main.async {
-                        self.errorItem = AlertError(message: "Output folder couldn't be accessed. Please reselect it in General Options.", fullMessage: nil)
-                    }
-                }
-            } else {
-                // Start security scope access - this must be done to access files on iOS
-                // We keep it active for the app session (balanced when user changes folder or app terminates)
-                let didStart = resolvedURL.startAccessingSecurityScopedResource()
-                Log.debug("iOS Bookmark: startAccessingSecurityScopedResource returned \(didStart)")
-
-                let exists = FileManager.default.fileExists(atPath: resolvedURL.path)
-                Log.debug("iOS Bookmark: File exists at path: \(exists)")
-
-                if didStart || exists {
-                    appState.settings.outputDirectory = resolvedURL
-                    Log.debug("iOS Bookmark: Successfully set outputDirectory to \(resolvedURL.path)")
-                } else {
-                    throw NSError(domain: NSCocoaErrorDomain, code: 4, userInfo: [NSLocalizedDescriptionKey: "Resolved file does not exist at path: \(resolvedURL.path)"])
+                    appState.ui.outputFolderNotice = OutputFolderNotice(kind: .moved(from: from, to: to, relinkableCount: count))
                 }
             }
-        } catch let err as NSError {
-            Log.debug("iOS Bookmark: Error resolving - \(err.localizedDescription)")
-            let errorMsg: String
-            if err.code == 4 {
-                errorMsg = "Output directory not found or moved. Please reselect the folder."
-            } else {
-                errorMsg = "Failed to resolve output directory: \(err.localizedDescription)"
-            }
-            DispatchQueue.main.async {
-                self.errorItem = AlertError(message: errorMsg, fullMessage: nil)
-            }
-            // Keep the stored bookmark: resolution failures can be transient (moved
-            // volume, signature change) and the user re-picking overwrites it anyway.
         }
     }
 

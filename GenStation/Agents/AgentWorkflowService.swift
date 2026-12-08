@@ -98,6 +98,13 @@ final class AgentWorkflowService {
         Task { await run(job, contract: contract) }
         return result(job)
     }
+    /// "GenStation (workflow)" when these exact bytes are a recorded workflow output.
+    func generatorLabel(for data: Data) -> String? {
+        let sha = AgentAssetManifest.sha256Hex(data)
+        return ledger.jobs.values.flatMap { $0.workflow?.resultAssets ?? [] }.compactMap(\.manifest).first { $0.sha256 == sha }
+            .map { "GenStation (\($0.model ?? "ComfyUI workflow"))" }
+    }
+
     func manifest(for id: UUID) -> AgentAssetManifest? {
         guard enabled, !AgentAssetAccess.revoked(id) else { return nil }
         return ledger.jobs.values.flatMap { $0.workflow?.resultAssets ?? [] }.first { $0.assetID == id }?.manifest
@@ -352,7 +359,7 @@ final class AgentWorkflowService {
                     item.workflowInputs = snapshot.effectiveInputs
                     item.parentItemId = item.parentAssetIDs?.first
                     item.sourceWorkflowID = snapshot.workflowID; item.sourceWorkflowRevision = snapshot.workflowRevision
-                    app.historyState.history.append(.item(item))
+                    app.historyState.history.append(.item(item.recordingSaveLocation(app.settings.outputDirectory)))
                 } else { app.historyState.updateItem(id: record.assetID) { $0.imagePath = path; $0.status = .completed } }
                 let attributes = try URL(fileURLWithPath: path).resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
                 guard attributes.isRegularFile == true, attributes.isSymbolicLink != true, (attributes.fileSize ?? Int.max) <= 50_000_000 else { throw AgentImageError("Canonical workflow original is not a regular file within the saved output limit.") }
@@ -403,7 +410,7 @@ final class AgentWorkflowService {
             item.workflowInputs = snapshot.effectiveInputs
             item.parentItemId = item.parentAssetIDs?.first
             item.sourceWorkflowID = snapshot.workflowID; item.sourceWorkflowRevision = snapshot.workflowRevision
-            app.historyState.history.append(.item(item))
+            app.historyState.history.append(.item(item.recordingSaveLocation(app.settings.outputDirectory)))
         }
         try app.historyState.saveHistoryNow()
         if !snapshot.isVideo { AgentAssetAccess.set(snapshot.assetID, shared: true); job.assetIDs = [snapshot.assetID] }

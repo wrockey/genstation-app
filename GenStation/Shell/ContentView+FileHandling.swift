@@ -4,6 +4,21 @@ import AVFoundation
 import GenStationCore
 
 extension ContentView {
+    /// "Choose Folder…" in the output folder notice.
+    func chooseOutputFolderFromNotice() {
+        let present = {
+            PlatformFilePicker.presentOpenPanel(allowedTypes: [.folder], allowsMultiple: false, canChooseDirectories: true) { result in
+                handleOutputFolderSelection(result)
+            }
+        }
+        #if os(iOS)
+        // Let the alert finish dismissing before presenting the document picker.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: present)
+        #else
+        DispatchQueue.main.async(execute: present)
+        #endif
+    }
+
     func handleOutputFolderSelection(_ result: Result<[URL], Error>) {
         switch result {
         case .success(let urls):
@@ -48,6 +63,7 @@ extension ContentView {
                 AppStorageContext.defaults.set(bookmarkData, forKey: "outputDirBookmark")
                 appState.settings.outputDirectory = selectedURL
                 appState.settings.outputPath = selectedURL.path
+                appState.outputFolderChosen(selectedURL)
             } catch {
                 Log.debug("Bookmark error: \(error)")
                 errorItem = AlertError(message: "Failed to create bookmark for output folder: \(error.localizedDescription)", fullMessage: nil)
@@ -188,7 +204,7 @@ extension ContentView {
             case (NSCocoaErrorDomain, NSFileWriteNoPermissionError):
                 message = "Permission denied for output folder. Please reselect the folder or check permissions."
             default:
-                message = "Failed to save media: \(error.localizedDescription)."
+                message = "Failed to save media: " + Self.sentence(error.localizedDescription)
             }
 
             // Attempt temporary save
@@ -204,7 +220,7 @@ extension ContentView {
                     return nil
                 }
             } catch {
-                errorItem = AlertError(message: "\(message) Temporary save failed: \(error.localizedDescription).", fullMessage: nil)
+                errorItem = AlertError(message: "\(message) Temporary save failed: " + Self.sentence(error.localizedDescription), fullMessage: nil)
                 return nil
             }
         }
@@ -415,7 +431,7 @@ extension ContentView {
             case (NSCocoaErrorDomain, NSFileWriteNoPermissionError):
                 message = "Permission denied for output folder. Please reselect the folder or check permissions."
             default:
-                message = "Failed to save image: \(error.localizedDescription)."
+                message = "Failed to save image: " + Self.sentence(error.localizedDescription)
             }
 
             // Attempt temporary save (use detected format for correct extension)
@@ -431,11 +447,19 @@ extension ContentView {
                     return nil
                 }
             } catch {
-                errorItem = AlertError(message: "\(message) Temporary save failed: \(error.localizedDescription).", fullMessage: nil)
+                errorItem = AlertError(message: "\(message) Temporary save failed: " + Self.sentence(error.localizedDescription), fullMessage: nil)
                 return nil
             }
         }
     }
+    /// Ends `text` with exactly one terminal punctuation mark. System error descriptions
+    /// already end in a period, which produced "couldn't be opened.. Saved to…".
+    static func sentence(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let last = trimmed.last else { return "" }
+        return ".!?".contains(last) ? trimmed : trimmed + "."
+    }
+
     // MARK: - Audio Detection
 
     /// Detects whether a video file contains audio tracks

@@ -63,7 +63,7 @@ If the connection drops, repeat **the same request ID and identical arguments**.
 
 For AIML video, discover `list_models` with `type: video`, then call `validate_video_request` locally. Submit `generate_video` with a stable `request_id`; it returns a job immediately and asks for individual approval. Repeat identical arguments and ID to retrieve that job without another POST. Video inputs are data URIs only; configured public ImgBB hosting happens only after approval and is disclosed in the dialog. No native Gemini/Grok video MCP expansion is included.
 
-Poll `get_job_status`. Known provider IDs survive restart; `recover_video_job` resumes GET-only status/download recovery without generating again. If the submission response was lost before its provider ID was saved, `submission_unknown` accurately records the uncertainty and never resends. Pre-upgrade video jobs remain readable but cannot retroactively acquire durable request IDs. Remote MCP and arbitrary workflow execution remain excluded.
+Poll `get_job_status`. Known provider IDs survive restart; `recover_video_job` resumes GET-only status/download recovery without generating again; for a done video whose `original_location` is `downloads` or `temporary` it moves the original into the output folder, or re-downloads the existing result GET-only if that file is gone. If the submission response was lost before its provider ID was saved, `submission_unknown` accurately records the uncertainty and never resends. Pre-upgrade video jobs remain readable but cannot retroactively acquire durable request IDs. Remote MCP and arbitrary workflow execution remain excluded.
 
 ## Saved workflows with named inputs
 

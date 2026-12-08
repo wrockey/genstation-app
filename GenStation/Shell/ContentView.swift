@@ -700,6 +700,12 @@ struct PowerPanelContentView: View {
                         .font(.caption)
                         .foregroundColor(.secondary)
 
+                    Toggle("Mark uploaded images as AI-generated when known", isOn: $appState.settings.markUploadsAIGenerated)
+                    Text("Adds the IPTC AI-generated label to images from your GenStation library before upload. Video frames are sent as original files when the provider accepts them, so existing labels and C2PA manifests reach it; re-encoded copies keep the label but lose C2PA, and location and device serial numbers are removed.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
                     if appState.settings.imageSubmissionMethod == .base64 {
                         Divider().padding(.vertical, 8)
 
@@ -1167,6 +1173,7 @@ struct ContentView: View {
         } message: {
             Text((appState.ui.outputFolderFallbackMessage ?? "") + "\n\nFiles were saved to Downloads instead.")
         }
+        .outputFolderNoticeAlert(appState: appState, chooseFolder: chooseOutputFolderFromNotice)
 
         #if os(iOS)
         .fullScreenCover(item: $privacyServiceToShow) { service in

@@ -462,6 +462,9 @@ final class MCPCore {
         self.imageService = AgentImageService(app: appState, bridge: bridge)
         self.workflowService = AgentWorkflowService(app: appState, bridge: bridge, imageService: imageService)
         self.videoService = AgentVideoService(app: appState)
+        videoService.generatorLabel = { [weak imageService, weak workflowService] data in
+            imageService?.generatorLabel(for: data) ?? workflowService?.generatorLabel(for: data)
+        }
         reloadPersistentState()
     }
 
@@ -813,7 +816,9 @@ final class MCPCore {
             if !imageSpecs.isEmpty {
                 let refs: [String]
                 do {
-                    refs = try await MCPImageInputs.build(from: imageSpecs, model: model, appState: appState)
+                    refs = try await MCPImageInputs.build(from: imageSpecs, model: model, appState: appState,
+                        frameLimits: wantVideo ? VideoFrameUploadLimits.limits(forModel: model.id) : nil,
+                        generatorLabel: { [weak self] data in self?.imageService.generatorLabel(for: data) ?? self?.workflowService.generatorLabel(for: data) })
                 } catch let e as MCPImageInputError {
                     throw MCPError(code: .inputImageInvalid,
                                    message: "Input image #\(e.index): \(e.reason)",
@@ -1088,7 +1093,7 @@ final class MCPCore {
                 costUSD: index == 0 ? requestCostUSD : nil,
                 agentGenerated: true
             )
-            appState.historyState.history.append(.item(item))
+            appState.historyState.history.append(.item(item.recordingSaveLocation(appState.settings.outputDirectory)))
             if firstItemID == nil { firstItemID = item.id }
         }
         appState.historyState.saveHistory()
@@ -1478,7 +1483,7 @@ final class MCPCore {
             costUSD: nil,
             agentGenerated: true
         )
-        appState.historyState.history.append(.item(item))
+        appState.historyState.history.append(.item(item.recordingSaveLocation(appState.settings.outputDirectory)))
         appState.historyState.saveHistory()
         record.terminalStatus = "done"
         record.historyItemID = item.id

@@ -286,7 +286,7 @@ extension ContentView {
                     if slot.fullResolutionURL == nil { continue }
                     throw GenerationError.apiError("A reference image could not be read. Add it again before generating.")
                 }
-                guard let processed = processImageForUpload(image: fullImage, originalData: slot.originalData, format: "jpeg", isBase64: true, convertToJPG: appState.settings.base64ConvertToJPG, scale50Percent: appState.settings.base64Scale50Percent) else { throw GenerationError.apiError("A reference image could not be prepared for upload. Add it again before generating.") }
+                guard let processed = processImageForUpload(image: fullImage, originalData: slot.originalData, format: "jpeg", isBase64: true, convertToJPG: appState.settings.base64ConvertToJPG, scale50Percent: appState.settings.base64Scale50Percent, generatedBy: slot.generatedBy, markGenerated: appState.settings.markUploadsAIGenerated) else { throw GenerationError.apiError("A reference image could not be prepared for upload. Add it again before generating.") }
                 let base64 = processed.data.base64EncodedString()
                 let inline = GeminiClient.InlineData(mimeType: processed.mimeType, data: base64)
                 parts.append(GeminiClient.Part(text: nil, inlineData: inline))
@@ -474,7 +474,7 @@ extension ContentView {
                     customAIMLPayload: nil,
                     customAIMLEndpoint: nil
                 )
-                appState.historyState.history.append(.item(newItem))
+                appState.historyState.history.append(.item(newItem.recordingSaveLocation(appState.settings.outputDirectory)))
                 appState.ui.sessionGeneratedIDs.append(newItem.id)  // Track in session gallery
             }
             appState.historyState.saveHistory()
@@ -1276,7 +1276,7 @@ extension ContentView {
                     customAIMLPayload: nil, // Explicitly nil for ComfyUI mode
                     customAIMLEndpoint: nil // Explicitly nil for ComfyUI mode
                 )
-                appState.historyState.history.append(.item(newItem))
+                appState.historyState.history.append(.item(newItem.recordingSaveLocation(appState.settings.outputDirectory)))
                 appState.ui.sessionGeneratedIDs.append(newItem.id)  // Track in session gallery
             }
             try appState.historyState.saveHistoryNow()
@@ -1312,17 +1312,24 @@ extension ContentView {
             
             var imageDataURI: String?
             let loadedSlots = grokSlots.filter { $0.fullResolutionURL != nil }
+            var grokFrameProvenance: [String]? = nil
             if !loadedSlots.isEmpty {
                 guard (grokVideoMode || GrokClient.supportsEditing(model: grokImageModel)), loadedSlots.count == 1 else {
                     throw GenerationError.apiError(grokVideoMode ? "Provide at most one image to animate." : "Choose Grok Imagine Image 2.0 and provide one reference image for editing.")
                 }
-                guard let url = loadedSlots[0].fullResolutionURL,
+                // Video frames go as original files when xAI accepts them, so provenance labels
+                // reach the provider; image edits keep the JPEG conversion this path always used.
+                let slot = loadedSlots[0]
+                guard let url = slot.fullResolutionURL,
                       let image = PlatformImage(contentsOfFile: url.path),
-                      let processed = processImageForUpload(image: image, originalData: loadedSlots[0].originalData,
-                          format: "jpeg", isBase64: true, convertToJPG: true,
-                          scale50Percent: appState.settings.base64Scale50Percent) else {
+                      let processed = prepareImageForUpload(image: image, originalData: slot.originalData ?? (try? Data(contentsOf: url)),
+                          format: "jpeg", isBase64: true, convertToJPG: !grokVideoMode,
+                          scale50Percent: appState.settings.base64Scale50Percent,
+                          passThroughLimits: grokVideoMode ? VideoFrameUploadLimits.limits(forModel: GrokVideoClient.model) : nil,
+                          generatedBy: slot.generatedBy, markGenerated: appState.settings.markUploadsAIGenerated) else {
                     throw GenerationError.apiError("The reference image could not be read. Add it again before editing.")
                 }
+                grokFrameProvenance = [processed.report.summary]
                 imageDataURI = "data:\(processed.mimeType);base64,\(processed.data.base64EncodedString())"
             }
             if grokVideoMode {
@@ -1342,7 +1349,7 @@ extension ContentView {
                     pollingEndpoint: GrokVideoClient.pollingEndpoint,
                     submittedEndpoint: GrokVideoClient.generationsURL.absoluteString,
                     submittedPayload: String(data: data, encoding: .utf8), apiKey: grokKey,
-                    provider: .grok), onPosted: { onVideoJobPosted?() })
+                    provider: .grok, inputProvenance: grokFrameProvenance), onPosted: { onVideoJobPosted?() })
                 return
             }
             let bodyDict = GrokClient.imageRequestBody(
@@ -1507,7 +1514,7 @@ extension ContentView {
                     customAIMLPayload: nil, // Explicitly nil for Grok mode
                     customAIMLEndpoint: nil // Explicitly nil for Grok mode
                 )
-                appState.historyState.history.append(.item(newItem))
+                appState.historyState.history.append(.item(newItem.recordingSaveLocation(appState.settings.outputDirectory)))
                 appState.ui.sessionGeneratedIDs.append(newItem.id)  // Track in session gallery
             }
             appState.historyState.saveHistory()
@@ -1605,6 +1612,7 @@ extension ContentView {
                 }
                 
                 // Handle image inputs only for I2V models
+                var frameProvenance: [String] = []
                 if model.isI2I && !appState.ui.imageSlots.isEmpty {
                     var imageInputs: [String] = []  // ← This is used later — keep it!
                     
@@ -1615,18 +1623,21 @@ extension ContentView {
                             throw GenerationError.apiError("A video frame image could not be read. Add it again before generating.")
                         }
                         
-                        // For video models with base64, always scale to avoid QUIC packet fragmentation issues
-                        let forceScale = false
-                        guard let processed = processImageForUpload(
+                        // Frames go as the original file when the model's documented limits allow,
+                        // so XMP AI labels and C2PA manifests reach the provider. Otherwise a JPEG copy
+                        // keeps the label (C2PA cannot survive) without location or serial metadata.
+                        guard let processed = prepareImageForUpload(
                             image: fullImage,
-                            originalData: slot.originalData,
+                            originalData: slot.originalData ?? (try? Data(contentsOf: fullURL)),
                             format: "jpeg",
                             isBase64: preferBase64,
-                            convertToJPG: appState.settings.base64ConvertToJPG,
-                            scale50Percent: forceScale
+                            passThroughLimits: VideoFrameUploadLimits.limits(forModel: model.id),
+                            generatedBy: slot.generatedBy,
+                            markGenerated: appState.settings.markUploadsAIGenerated
                         ) else {
                             throw GenerationError.apiError("A video frame image could not be prepared for upload.")
                         }
+                        frameProvenance.append(processed.report.summary)
                         
                         guard let encodedImage = PlatformImage(data: processed.data) else {
                             throw GenerationError.apiError("Invalid encoded video frame.")
@@ -1759,7 +1770,8 @@ extension ContentView {
                     pollingEndpoint: pollingEndpoint,
                     submittedEndpoint: submittedEndpoint,
                     submittedPayload: submittedPayload,
-                    apiKey: appState.settings.aimlapiKey
+                    apiKey: appState.settings.aimlapiKey,
+                    inputProvenance: frameProvenance.isEmpty ? nil : frameProvenance
                 )
                 // The job record was created at submit time (in .preparing) so it
                 // shows/cancels during upload; fall back to creating one if absent.
@@ -1906,7 +1918,9 @@ extension ContentView {
                             format: maskActive ? "png" : "jpeg",
                             isBase64: false,
                             convertToJPG: maskActive ? false : appState.settings.base64ConvertToJPG,
-                            scale50Percent: maskActive ? false : appState.settings.base64Scale50Percent
+                            scale50Percent: maskActive ? false : appState.settings.base64Scale50Percent,
+                            generatedBy: slot.generatedBy,
+                            markGenerated: appState.settings.markUploadsAIGenerated
                         ) else {
                             Log.debug("Skipping slot \(index): failed to process image for upload")
                             continue
@@ -2006,7 +2020,9 @@ extension ContentView {
                                 format: "jpeg",
                                 isBase64: preferBase64,
                                 convertToJPG: appState.settings.base64ConvertToJPG,
-                                scale50Percent: appState.settings.base64Scale50Percent
+                                scale50Percent: appState.settings.base64Scale50Percent,
+                                generatedBy: slot.generatedBy,
+                                markGenerated: appState.settings.markUploadsAIGenerated
                             ) else {
                                 Log.debug("Skipping slot: failed to process image for upload")
                                 continue
@@ -2372,7 +2388,7 @@ extension ContentView {
                         customAIMLEndpoint: submittedEndpoint, // Use captured endpoint
                         costUSD: (i == 0 ? requestCostUSD : nil)
                     )
-                    appState.historyState.history.append(.item(newItem))
+                    appState.historyState.history.append(.item(newItem.recordingSaveLocation(appState.settings.outputDirectory)))
                     appState.ui.sessionGeneratedIDs.append(newItem.id)  // Track in session gallery
                 }
                 appState.historyState.saveHistory()

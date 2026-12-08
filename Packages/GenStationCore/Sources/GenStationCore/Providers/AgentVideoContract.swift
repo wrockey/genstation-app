@@ -2,21 +2,42 @@ import Foundation
 import CoreFoundation
 
 public struct AgentVideoContract {
+    /// How input frames reach the provider, chosen per request by the agent.
+    public enum InputImageMethod: String, CaseIterable, Sendable {
+        /// Follow the app's Image Submission Method setting (the default).
+        case appSetting = "app_setting"
+        /// Upload frames to ImgBB as short-lived public links, whatever the app setting says.
+        case imgbb
+        /// Send frames inline as Base64 data URIs, whatever the app setting says.
+        case base64
+    }
+
     public let model: CatalogModel
+    public let inputImageMethod: InputImageMethod
     public let prompt: String
     public let inputImages: [String]
     public let requestID: String?
     public let parameters: [String: Any]
 
     public init(_ args: [String: Any], submitting: Bool) throws {
-        guard Set(args.keys).isSubset(of: ["model", "prompt", "params", "input_images", "request_label", "request_id"]),
+        guard Set(args.keys).isSubset(of: ["model", "prompt", "params", "input_images", "input_image_method", "request_label", "request_id"]),
               let id = args["model"] as? String, let model = Catalog.model(for: id), model.isVideo,
               ReleaseModelPolicy.allows(model.id, task: .video), model.pollingEndpoint != nil,
               let prompt = args["prompt"] as? String, !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               prompt.utf8.count <= 32_000,
               args["params"] == nil || args["params"] is [String: Any],
               args["input_images"] == nil || args["input_images"] is [String] else {
-            throw AgentImageError("Use a supported AIML video model, prompt (1–32,000 UTF-8 bytes), optional params/input_images, and request_id for submission. Other fields are not accepted.")
+            throw AgentImageError("Use a supported AIML video model, prompt (1–32,000 UTF-8 bytes), optional params/input_images/input_image_method, and request_id for submission. Other fields are not accepted.")
+        }
+        if let value = args["input_image_method"] {
+            guard let raw = value as? String, let method = InputImageMethod(rawValue: raw) else {
+                throw AgentImageError("input_image_method must be app_setting, imgbb or base64.")
+            }
+            if method == .imgbb, !model.acceptsPublicURL { throw AgentImageError("This video model does not accept public image links. Use base64 or app_setting.") }
+            if method == .base64, !model.acceptsBase64 { throw AgentImageError("This video model does not accept Base64 frames. Use imgbb or app_setting.") }
+            inputImageMethod = method
+        } else {
+            inputImageMethod = .appSetting
         }
         self.model = model; self.prompt = prompt
         _ = try AgentJobDiscovery.label(args)
@@ -58,6 +79,14 @@ public struct AgentVideoContract {
         }
         parameters = encoded
         _ = try body(references: inputImages.indices.map { "[image_slot_\($0)]" })
+    }
+    /// Whether input frames go to ImgBB as public links, given the app's current setting.
+    public func usesPublicImageLinks(appSettingIsImgBB: Bool) -> Bool {
+        switch inputImageMethod {
+        case .appSetting: return appSettingIsImgBB && model.acceptsPublicURL
+        case .imgbb: return true
+        case .base64: return false
+        }
     }
     public static func schema(_ model: CatalogModel) -> [String: Any] { AgentImageContract.schema(provider: .aimlapi, model: model.id) }
     public func body(references: [String]) throws -> [String: Any] {

@@ -23,6 +23,8 @@ public struct AgentAssetManifest: Codable, Equatable, Sendable {
         self.promptFingerprintScope = fingerprintScope
         self.parametersJSON = parametersJSON; self.seed = seed
     }
+    public static func sha256Hex(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+
     public var json: [String: Any] {
         var result: [String: Any] = ["asset_id": assetID.uuidString, "sha256": sha256, "byte_count": byteCount,
             "media_type": mediaType, "canonical": true, "model_status": model == nil ? "unknown" : "known", "prompt_fingerprint": promptFingerprint,

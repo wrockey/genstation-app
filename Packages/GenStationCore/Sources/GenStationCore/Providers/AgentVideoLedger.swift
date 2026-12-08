@@ -17,6 +17,19 @@ public struct AgentVideoJob: Codable, Sendable {
     public var manifest: AgentAssetManifest?
     public var requestLabel: String?
     public var createdAt = Date()
+    /// Per input image: whether provenance metadata (XMP label, C2PA) reached the provider.
+    public var inputProvenance: [String]?
+}
+
+public extension AgentVideoJob {
+    /// The one-active-agent-video refusal, naming the job holding the slot so the agent can poll it.
+    static func activeConflictMessage(jobID: String?, requestID: String?, status: String?) -> String {
+        guard let jobID else { return "An agent video generation is already active. Poll it with get_job_status or list_jobs before starting another." }
+        var detail = "job_id \(jobID)"
+        if let requestID { detail += ", request_id \(requestID)" }
+        if let status { detail += ", status \(status)" }
+        return "An agent video generation is already active (\(detail)). Poll that job with get_job_status before starting another; only one agent video runs at a time."
+    }
 }
 
 public struct AgentVideoLedger: Codable, Sendable {

@@ -145,6 +145,7 @@ struct GeneralOptionsView: View {
                                         }
                                         // Keep security scope active - don't call stopAccessing
                                         #endif
+                                        appState.outputFolderChosen(url)
                                     }
                                 }
                             }) {

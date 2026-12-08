@@ -1161,6 +1161,16 @@ struct FullHistoryItemView: View {
                         .padding(.vertical, 6)
                         .background(.regularMaterial, in: Capsule())
                 }
+                if let provenance = item.inputProvenance, !provenance.isEmpty {
+                    Text(provenance.enumerated().map { "Input \($0.offset + 1): \($0.element)" }.joined(separator: "\n"))
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                        .accessibilityLabel("Input image provenance")
+                }
 
                 // ——————— SMART ACTION BAR – No scrolling in iPhone landscape ———————
                 HStack(spacing: 0) {
@@ -1909,8 +1919,9 @@ struct FullHistoryItemView: View {
         let fileURL = URL(fileURLWithPath: path)
 
         Task {
-            // Load the full-resolution image from disk
-            guard let fullImage = await LazyThumbnailView.loadFullImage(for: item, appState: appState) else {
+            // Load the library file's exact bytes so its provenance labels survive reuse.
+            guard let fileData = await LazyThumbnailView.loadOriginalData(for: item, appState: appState),
+                  let fullImage = PlatformImage(platformData: fileData) else {
                 await MainActor.run {
                     toastMessage = "Failed to load image"
                     showToast = true
@@ -1922,12 +1933,15 @@ struct FullHistoryItemView: View {
             // Create thumbnail immediately (this is the memory-saving step)
             let thumbnail = fullImage.downscaled(toMaxPixels: 512)
 
-            // Save full image to temp folder so we can release it from RAM
+            // Save full image to temp folder so we can release it from RAM. Directly uploadable
+            // formats keep their original bytes; anything else becomes a PNG copy as before.
+            let keepsOriginal = [.png, .jpeg, .webp].contains(ImageContainer.detect(fileData))
+            let originalData = keepsOriginal ? fileData : fullImage.pngData()
             let tempURL = AppStorageContext.current.temporaryDirectory
-                .appendingPathComponent("hist_\(UUID().uuidString).\(fileURL.pathExtension)")
+                .appendingPathComponent("hist_\(UUID().uuidString).\(keepsOriginal ? fileURL.pathExtension : "png")")
 
-            if let pngData = fullImage.pngData() {
-                try? pngData.write(to: tempURL)
+            if let originalData {
+                try? originalData.write(to: tempURL)
             } else {
                 await MainActor.run {
                     toastMessage = "Failed to save image data"
@@ -1941,7 +1955,8 @@ struct FullHistoryItemView: View {
             let newSlot = UIState.ImageSlot(
                 thumbnail: thumbnail,
                 fullResolutionURL: tempURL,
-                originalData: fullImage.pngData() // Optional: for re-upload
+                originalData: originalData,
+                generatedBy: item.generatorLabel
             )
 
             await MainActor.run {
@@ -1990,17 +2005,17 @@ struct FullHistoryItemView: View {
             let didStart = dir.startAccessingSecurityScopedResource()
             if didStart {
                 defer { dir.stopAccessingSecurityScopedResource() }
-                await extractAndAddFrame(from: fileURL, at: time)
+                await extractAndAddFrame(from: fileURL, at: time, generatedBy: item.generatorLabel)
             } else {
                 Log.debug("Failed to start security scope for dir: \(dir.path)")
                 return
             }
         } else {
-            await extractAndAddFrame(from: fileURL, at: time)
+            await extractAndAddFrame(from: fileURL, at: time, generatedBy: item.generatorLabel)
         }
     }
    
-    private func extractAndAddFrame(from fileURL: URL, at time: CMTime) async {
+    private func extractAndAddFrame(from fileURL: URL, at time: CMTime, generatedBy: String) async {
         let asset = AVAsset(url: fileURL)
         do {
             let isPlayable = try await asset.load(.isPlayable)
@@ -2038,7 +2053,8 @@ struct FullHistoryItemView: View {
             let newSlot = UIState.ImageSlot(
                 thumbnail: thumbnail,
                 fullResolutionURL: tempURL,
-                originalData: fullImage.pngData() // Optional: for upload later
+                originalData: fullImage.pngData(), // Optional: for upload later
+                generatedBy: generatedBy // a frame of a GenStation video
             )
             
             await MainActor.run {

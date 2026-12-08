@@ -95,4 +95,55 @@ final class AgentVideoTests: XCTestCase {
         try Data("corrupt".utf8).write(to: f.deletingLastPathComponent().appendingPathComponent("bad.json"))
         XCTAssertThrowsError(try AgentVideoLedger.load(from: f.deletingLastPathComponent().appendingPathComponent("bad.json")))
     }
+
+    // MARK: - input_image_method (per-request frame hosting)
+
+    func testInputImageMethodDefaultsToTheAppSetting() throws {
+        let contract = try AgentVideoContract(args, submitting: true)
+        XCTAssertEqual(contract.inputImageMethod, .appSetting)
+        XCTAssertEqual(contract.usesPublicImageLinks(appSettingIsImgBB: true), model.acceptsPublicURL)
+        XCTAssertFalse(contract.usesPublicImageLinks(appSettingIsImgBB: false))
+    }
+
+    func testInputImageMethodOverridesTheAppSettingWhereTheModelAllowsIt() throws {
+        let models = Catalog.all.filter { $0.isVideo && ReleaseModelPolicy.allows($0.id, task: .video) && $0.pollingEndpoint != nil }
+        XCTAssertFalse(models.isEmpty)
+        for row in models {
+            var base: [String: Any] = ["model": row.id, "prompt": "Lighthouse at sunrise", "request_id": "r"]
+            if row.requiresInputImage { base["input_images"] = ["data:image/png;base64,fixture"] }
+
+            var imgbb = base; imgbb["input_image_method"] = "imgbb"
+            if row.acceptsPublicURL {
+                let contract = try AgentVideoContract(imgbb, submitting: true)
+                XCTAssertTrue(contract.usesPublicImageLinks(appSettingIsImgBB: false), row.id)
+            } else {
+                XCTAssertThrowsError(try AgentVideoContract(imgbb, submitting: true), row.id)
+            }
+
+            var inline = base; inline["input_image_method"] = "base64"
+            if row.acceptsBase64 {
+                let contract = try AgentVideoContract(inline, submitting: true)
+                XCTAssertFalse(contract.usesPublicImageLinks(appSettingIsImgBB: true), row.id)
+            } else {
+                XCTAssertThrowsError(try AgentVideoContract(inline, submitting: true), row.id)
+            }
+        }
+    }
+
+    func testInputImageMethodRejectsUnknownValues() {
+        for value in ["ImgBB", "url", "", "binary"] as [Any] + [1, true] {
+            var invalid = args; invalid["input_image_method"] = value
+            XCTAssertThrowsError(try AgentVideoContract(invalid, submitting: true), "\(value)")
+        }
+    }
+
+    func testChangingInputImageMethodOnARetryConflictsInsteadOfResubmitting() throws {
+        var ledger = AgentVideoLedger()
+        var first = args; first["input_image_method"] = "base64"
+        let url = file()
+        let job = try ledger.register(requestID: "video-test", arguments: first, at: url)
+        XCTAssertEqual(try ledger.existing(requestID: "video-test", arguments: first)?.id, job.id)
+        var changed = args; changed["input_image_method"] = "imgbb"
+        XCTAssertThrowsError(try ledger.existing(requestID: "video-test", arguments: changed))
+    }
 }

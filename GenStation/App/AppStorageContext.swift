@@ -57,9 +57,32 @@ enum AppStorageContext {
         return .standard
     }
 
+    /// Downloads, resolved to its real location. In the sandbox `.downloadsDirectory` is the
+    /// container's `Data/Downloads` *symlink*; writing through it works, but listing it (which
+    /// every save does to number the file) fails with ENOTDIR — "The file “Downloads” couldn't
+    /// be opened." — so every Downloads save fell through to the temporary directory.
     static var fallbackOutputDirectory: URL? {
         current.isDemo ? current.outputDirectory
-            : FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            : FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first?.resolvingSymlinksInPath()
+    }
+
+    /// Every spelling of the fallback directories a saved path may carry: the container's
+    /// symlinked `Downloads` and its resolved target, and the temporary directory (both forms).
+    /// Computed once: History rows read it on every render, and the directories are fixed per launch.
+    static let fallbackRoots: FallbackRoots = {
+        func spellings(_ url: URL?) -> [String] {
+            guard let url else { return [] }
+            return Array(Set([url.standardizedFileURL.path, url.resolvingSymlinksInPath().path]))
+        }
+        let downloads = current.isDemo ? nil : FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        return FallbackRoots(temporary: spellings(current.temporaryDirectory), downloads: spellings(downloads))
+    }()
+
+    /// Classifies where a just-saved original landed (see `FallbackRoots.location`).
+    static func fallbackLocation(forSavedPath path: String?, outputDirectory: URL?) -> OriginalFallbackLocation? {
+        guard let path, !path.isEmpty else { return nil }
+        if let outputDirectory, FallbackRoots.path(path, isInsideAnyOf: [outputDirectory.path]) { return nil }
+        return fallbackRoots.location(ofSavedPath: path, outputFolderConfigured: outputDirectory != nil)
     }
 
     static func permitsOriginal(_ url: URL) -> Bool {

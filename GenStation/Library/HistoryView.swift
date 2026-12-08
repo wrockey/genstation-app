@@ -2225,6 +2225,9 @@ struct HistoryView: View {
                         AgentBadge()
                     }
                 }
+                if let location = item.fallbackLocation(appState: appState) {
+                    FallbackLocationLabel(location: location)
+                }
                 Text(dateFormatter.string(from: item.date))
                     .font(.caption)
                     .foregroundColor(.secondary)
@@ -2641,7 +2644,8 @@ struct HistoryView: View {
         let fileURL = URL(fileURLWithPath: path)
 
         Task {
-            guard let fullImage = await LazyThumbnailView.loadFullImage(for: item, appState: appState) else {
+            guard let fileData = await LazyThumbnailView.loadOriginalData(for: item, appState: appState),
+                  let fullImage = PlatformImage(platformData: fileData) else {
                 await MainActor.run {
                     toastMessage = "Failed to load image"
                     showToast = true
@@ -2651,18 +2655,22 @@ struct HistoryView: View {
             }
 
             let thumbnail = fullImage.downscaled(toMaxPixels: 512)
-
+            // Keep the library file's exact bytes (and its provenance labels) when it is a
+            // directly uploadable format; otherwise fall back to a PNG copy as before.
+            let keepsOriginal = [.png, .jpeg, .webp].contains(ImageContainer.detect(fileData))
+            let originalData = keepsOriginal ? fileData : fullImage.pngData()
             let tempURL = AppStorageContext.current.temporaryDirectory
-                .appendingPathComponent("hist_\(UUID().uuidString).\(fileURL.pathExtension)")
+                .appendingPathComponent("hist_\(UUID().uuidString).\(keepsOriginal ? fileURL.pathExtension : "png")")
 
-            if let data = fullImage.pngData() {
+            if let data = originalData {
                 try? data.write(to: tempURL)
             }
 
             let newSlot = UIState.ImageSlot(
                 thumbnail: thumbnail,
                 fullResolutionURL: tempURL,
-                originalData: fullImage.pngData()
+                originalData: originalData,
+                generatedBy: item.generatorLabel
             )
 
             await MainActor.run {
